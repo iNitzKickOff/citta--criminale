@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Città Criminale — TV & Telefoni</title>
+  <title>Città Criminale — TV & Telefoni (Realtime)</title>
   <style>
     :root { --bg:#0e1015; --card:#171b24; --card2:#202634; --txt:#f2f5fa; --mut:#9aa5b8; --acc:#e5a93c; --bad:#e05252; --ok:#33a86b; }
     * { box-sizing:border-box; }
@@ -21,6 +21,7 @@
     .tv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
     .p-tile { background:var(--card2); border-left:5px solid var(--acc); border-radius:10px; padding:10px; }
     .tag { font-size:0.78rem; padding:3px 8px; border-radius:999px; background:#10141c; border:1px solid #343d52; color:var(--mut); }
+    .tag.ok { color:#8ef0b8; border-color:#2d6a4f; }
     .hide { display:none; }
   </style>
 </head>
@@ -37,7 +38,7 @@
       <input id="nameInput" placeholder="Tuo nome (es. Marco)" style="width:160px;" />
       <button class="pri" id="enterBtn">Entra</button>
     </div>
-    <span class="tag" id="syncStatus">Sync locale (stesso browser) · collega Realtime per 10 telefoni</span>
+    <span class="tag" id="syncStatus">In attesa di connessione...</span>
   </div>
 
   <div class="card hide" id="playerView">
@@ -79,15 +80,106 @@
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+const SUPABASE_CONFIG = {
+  url: "https://cqifvmpdhflfoqfnvupg.supabase.co",
+  anonKey: "sb_publishable_vPR0j9fFs5xoAnNnvFu9LA_ncKAOCoJ"
+};
+
 const MISSIONS = [
   "Controlla 2 proprietà dello stesso quartiere a fine turno 8.",
   "Chiudi con almeno 120$ e 0 Debiti d'Onore.",
   "Vinci o ribalta 2 sfide dirette.",
   "Arriva a 6+ Influenza totale."
 ];
-let channel = null, myId = null, room = "CRIM-10", mode = "player";
+
+let bc = null;
+let sbChannel = null;
+let useSupabase = false;
+let myId = null;
+let room = "CRIM-10";
+let mode = "player";
 let state = { turn: 1, event: "Notte del Contrabbando (+15$ a chi ha proprietà)", players: {}, feed: [] };
+
+function hasSupabaseConfig() {
+  return SUPABASE_CONFIG.url.startsWith("https://") &&
+    !SUPABASE_CONFIG.url.includes("INCOLLA_QUI") &&
+    !SUPABASE_CONFIG.anonKey.includes("INCOLLA_QUI");
+}
+
+function setStatus(text, ok = false) {
+  const el = document.getElementById("syncStatus");
+  el.textContent = text;
+  el.classList.toggle("ok", ok);
+}
+
+function handleIncomingMessage(m) {
+  if (!m || !m.type) return;
+  if (m.type === "state") {
+    state = m.state;
+    mode === "tv" ? renderTV() : renderPlayer();
+  }
+  if (m.type === "join" && mode === "tv") {
+    state.players[m.id] = state.players[m.id] || {
+      id: m.id,
+      name: m.name,
+      cash: 50,
+      inf: 1,
+      debt: 0,
+      mission: MISSIONS[Object.keys(state.players).length % MISSIONS.length]
+    };
+    state.feed.push(`${m.name} è entrato nella stanza.`);
+    broadcast({ type: "state", state });
+    renderTV();
+  }
+  if (m.type === "act" && mode === "tv") {
+    state.feed.push(`${m.name}: ${m.label}`);
+    broadcast({ type: "state", state });
+    renderTV();
+  }
+}
+
+function broadcast(msg) {
+  bc?.postMessage(msg);
+  if (useSupabase && sbChannel) {
+    sbChannel.send({
+      type: "broadcast",
+      event: "cc_msg",
+      payload: msg
+    });
+  }
+}
+
+function connectRoom(roomCode) {
+  bc?.close();
+  bc = new BroadcastChannel("citta_criminale_" + roomCode);
+  bc.onmessage = (e) => handleIncomingMessage(e.data);
+
+  if (hasSupabaseConfig() && window.supabase) {
+    const client = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+    sbChannel = client.channel("citta-criminale-" + roomCode, {
+      config: { broadcast: { self: false } }
+    });
+    sbChannel
+      .on("broadcast", { event: "cc_msg" }, ({ payload }) => handleIncomingMessage(payload))
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          useSupabase = true;
+          setStatus(`Supabase Realtime attivo · Stanza ${roomCode}`, true);
+          if (mode === "player") {
+            const name = (document.getElementById("nameInput").value || "Boss").trim();
+            broadcast({ type: "join", id: myId, name });
+          } else {
+            broadcast({ type: "state", state });
+          }
+        }
+      });
+  } else {
+    useSupabase = false;
+    setStatus("Fallback locale (stesso browser) · inserisci chiavi Supabase per 10 telefoni");
+  }
+}
 
 function renderTV() {
   document.getElementById("tvRoom").textContent = room;
@@ -115,51 +207,50 @@ function renderPlayer() {
   document.getElementById("pMission").textContent = me.mission;
 }
 
-function broadcast(msg) { channel?.postMessage(msg); }
-
 document.getElementById("enterBtn").onclick = () => {
   room = (document.getElementById("roomInput").value || "CRIM-10").trim().toUpperCase();
   mode = document.getElementById("modeSel").value;
   const name = (document.getElementById("nameInput").value || "Boss").trim();
-  channel = new BroadcastChannel("citta_criminale_" + room);
-  channel.onmessage = (e) => {
-    const m = e.data;
-    if (m.type === "state") { state = m.state; mode === "tv" ? renderTV() : renderPlayer(); }
-    if (m.type === "join" && mode === "tv") {
-      state.players[m.id] = state.players[m.id] || { id: m.id, name: m.name, cash: 50, inf: 1, debt: 0, mission: MISSIONS[Object.keys(state.players).length % MISSIONS.length] };
-      state.feed.push(`${m.name} è entrato nella stanza.`);
-      broadcast({ type: "state", state }); renderTV();
-    }
-    if (m.type === "act" && mode === "tv") {
-      state.feed.push(`${m.name}: ${m.label}`);
-      broadcast({ type: "state", state }); renderTV();
-    }
-  };
+
   document.getElementById("playerView").classList.toggle("hide", mode !== "player");
   document.getElementById("tvView").classList.toggle("hide", mode !== "tv");
+
   if (mode === "player") {
     myId = localStorage.getItem("cc_id_" + room) || ("p_" + Math.random().toString(36).slice(2, 7));
     localStorage.setItem("cc_id_" + room, myId);
+    connectRoom(room);
     broadcast({ type: "join", id: myId, name });
   } else {
+    connectRoom(room);
     renderTV();
   }
 };
 
 window.sendAct = (code) => {
-  const labels = { vote: "ha votato sulla Retata", rx_alibi: "ha giocato ALIBI", rx_talpa: "ha giocato TALPA", rx_doppia: "ha giocato DOPPIA CROCE" };
-  const name = state.players[myId]?.name || "Giocatore";
+  const labels = {
+    vote: "ha votato sulla Retata",
+    rx_alibi: "ha giocato ALIBI",
+    rx_talpa: "ha giocato TALPA",
+    rx_doppia: "ha giocato DOPPIA CROCE"
+  };
+  const name = state.players[myId]?.name || document.getElementById("nameInput").value || "Giocatore";
   broadcast({ type: "act", id: myId, name, label: labels[code] || code });
   document.getElementById("pFeedback").textContent = "Inviato al tabellone TV: " + labels[code];
 };
 
 document.getElementById("toggleMission").onclick = () => document.getElementById("pMission").classList.toggle("hide");
-document.getElementById("nextTurnBtn").onclick = () => { if (state.turn < 8) state.turn++; broadcast({ type: "state", state }); renderTV(); };
+document.getElementById("nextTurnBtn").onclick = () => {
+  if (state.turn < 8) state.turn++;
+  broadcast({ type: "state", state });
+  renderTV();
+};
 document.getElementById("payoutTvBtn").onclick = () => {
   Object.values(state.players).forEach(p => p.cash += 15);
   state.feed.push("Rendite incassate (+15$ a testa).");
-  broadcast({ type: "state", state }); renderTV();
+  broadcast({ type: "state", state });
+  renderTV();
 };
 </script>
 </body>
 </html>
+```[cite: 1]

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Città Criminale — TV & Telefoni</title>
+  <style>
+    :root { --bg:#0e1015; --card:#171b24; --card2:#202634; --txt:#f2f5fa; --mut:#9aa5b8; --acc:#e5a93c; --bad:#e05252; --ok:#33a86b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); padding:14px; }
+    .wrap { max-width:1100px; margin:0 auto; display:grid; gap:14px; }
+    .card { background:var(--card); border:1px solid #2d3546; border-radius:14px; padding:14px; }
+    .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+    input, select, button { background:var(--card2); color:var(--txt); border:1px solid #394359; border-radius:10px; padding:9px 12px; font-size:0.95rem; }
+    button { cursor:pointer; font-weight:700; }
+    button.pri { background:var(--acc); color:#111; border-color:var(--acc); }
+    .big-nums { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:10px 0; }
+    .box { background:var(--card2); border-radius:12px; padding:12px; text-align:center; }
+    .box b { font-size:1.6rem; display:block; }
+    .box small { color:var(--mut); }
+    .tv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
+    .p-tile { background:var(--card2); border-left:5px solid var(--acc); border-radius:10px; padding:10px; }
+    .tag { font-size:0.78rem; padding:3px 8px; border-radius:999px; background:#10141c; border:1px solid #343d52; color:var(--mut); }
+    .hide { display:none; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card row" id="lobby">
+    <div class="row" style="gap:8px;">
+      <strong>CITTÀ CRIMINALE</strong>
+      <input id="roomInput" value="CRIM-10" style="width:110px;" />
+      <select id="modeSel">
+        <option value="player">Scheda Giocatore (Telefono)</option>
+        <option value="tv">Tabellone Comune (TV)</option>
+      </select>
+      <input id="nameInput" placeholder="Tuo nome (es. Marco)" style="width:160px;" />
+      <button class="pri" id="enterBtn">Entra</button>
+    </div>
+    <span class="tag" id="syncStatus">Sync locale (stesso browser) · collega Realtime per 10 telefoni</span>
+  </div>
+
+  <div class="card hide" id="playerView">
+    <div class="row">
+      <div><strong id="pTitle">Boss</strong> <span class="tag" id="pRoom"></span></div>
+      <span class="tag" id="pTurn">Turno 1/8</span>
+    </div>
+    <div class="big-nums">
+      <div class="box"><b id="pCash">50$</b><small>Cassa</small></div>
+      <div class="box"><b id="pInf">1</b><small>Influenza</small></div>
+      <div class="box"><b id="pDebt">0</b><small>Debiti (-2 PB)</small></div>
+    </div>
+    <div class="card" style="background:var(--card2); margin-bottom:10px;">
+      <div class="row"><strong>Missione Segreta</strong><button id="toggleMission">Mostra/Nascondi</button></div>
+      <div id="pMission" class="hide" style="margin-top:8px; color:var(--acc);"></div>
+    </div>
+    <div class="row" style="justify-content:flex-start;">
+      <button class="pri" onclick="sendAct('vote')">Vota Retata</button>
+      <button onclick="sendAct('rx_alibi')">Reazione: Alibi</button>
+      <button onclick="sendAct('rx_talpa')">Reazione: Talpa</button>
+      <button onclick="sendAct('rx_doppia')">Reazione: Doppia Croce</button>
+    </div>
+    <p id="pFeedback" style="color:var(--mut); margin-bottom:0;"></p>
+  </div>
+
+  <div class="card hide" id="tvView">
+    <div class="row">
+      <h2 style="margin:0;">Tabellone TV — Stanza <span id="tvRoom"></span></h2>
+      <div class="row">
+        <span class="tag" id="tvTurn">Turno 1 / 8</span>
+        <button class="pri" id="nextTurnBtn">Avanza Turno</button>
+        <button id="payoutTvBtn">Incassa Rendite</button>
+      </div>
+    </div>
+    <p id="tvEvent" style="color:var(--acc);"></p>
+    <div class="tv-grid" id="tvPlayers"></div>
+    <h3 style="margin:14px 0 6px;">Azioni & Reazioni in diretta</h3>
+    <div id="tvFeed" style="font-size:0.9rem; color:var(--mut);"></div>
+  </div>
+</div>
+
+<script>
+const MISSIONS = [
+  "Controlla 2 proprietà dello stesso quartiere a fine turno 8.",
+  "Chiudi con almeno 120$ e 0 Debiti d'Onore.",
+  "Vinci o ribalta 2 sfide dirette.",
+  "Arriva a 6+ Influenza totale."
+];
+let channel = null, myId = null, room = "CRIM-10", mode = "player";
+let state = { turn: 1, event: "Notte del Contrabbando (+15$ a chi ha proprietà)", players: {}, feed: [] };
+
+function renderTV() {
+  document.getElementById("tvRoom").textContent = room;
+  document.getElementById("tvTurn").textContent = `Turno ${state.turn} / 8`;
+  document.getElementById("tvEvent").textContent = "Evento: " + state.event;
+  const list = Object.values(state.players);
+  document.getElementById("tvPlayers").innerHTML = list.map(p => `
+    <div class="p-tile">
+      <strong>${p.name}</strong><br/>
+      <small>Cassa: ${p.cash}$ · Inf: ${p.inf} · Debiti: ${p.debt}</small>
+    </div>
+  `).join("") || "<span class='tag'>In attesa dei 10 telefoni...</span>";
+  document.getElementById("tvFeed").innerHTML = state.feed.slice(-8).reverse().map(x => `<div>• ${x}</div>`).join("");
+}
+
+function renderPlayer() {
+  const me = state.players[myId];
+  if (!me) return;
+  document.getElementById("pTitle").textContent = me.name;
+  document.getElementById("pRoom").textContent = "Stanza " + room;
+  document.getElementById("pTurn").textContent = `Turno ${state.turn} / 8`;
+  document.getElementById("pCash").textContent = me.cash + "$";
+  document.getElementById("pInf").textContent = me.inf;
+  document.getElementById("pDebt").textContent = me.debt;
+  document.getElementById("pMission").textContent = me.mission;
+}
+
+function broadcast(msg) { channel?.postMessage(msg); }
+
+document.getElementById("enterBtn").onclick = () => {
+  room = (document.getElementById("roomInput").value || "CRIM-10").trim().toUpperCase();
+  mode = document.getElementById("modeSel").value;
+  const name = (document.getElementById("nameInput").value || "Boss").trim();
+  channel = new BroadcastChannel("citta_criminale_" + room);
+  channel.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "state") { state = m.state; mode === "tv" ? renderTV() : renderPlayer(); }
+    if (m.type === "join" && mode === "tv") {
+      state.players[m.id] = state.players[m.id] || { id: m.id, name: m.name, cash: 50, inf: 1, debt: 0, mission: MISSIONS[Object.keys(state.players).length % MISSIONS.length] };
+      state.feed.push(`${m.name} è entrato nella stanza.`);
+      broadcast({ type: "state", state }); renderTV();
+    }
+    if (m.type === "act" && mode === "tv") {
+      state.feed.push(`${m.name}: ${m.label}`);
+      broadcast({ type: "state", state }); renderTV();
+    }
+  };
+  document.getElementById("playerView").classList.toggle("hide", mode !== "player");
+  document.getElementById("tvView").classList.toggle("hide", mode !== "tv");
+  if (mode === "player") {
+    myId = localStorage.getItem("cc_id_" + room) || ("p_" + Math.random().toString(36).slice(2, 7));
+    localStorage.setItem("cc_id_" + room, myId);
+    broadcast({ type: "join", id: myId, name });
+  } else {
+    renderTV();
+  }
+};
+
+window.sendAct = (code) => {
+  const labels = { vote: "ha votato sulla Retata", rx_alibi: "ha giocato ALIBI", rx_talpa: "ha giocato TALPA", rx_doppia: "ha giocato DOPPIA CROCE" };
+  const name = state.players[myId]?.name || "Giocatore";
+  broadcast({ type: "act", id: myId, name, label: labels[code] || code });
+  document.getElementById("pFeedback").textContent = "Inviato al tabellone TV: " + labels[code];
+};
+
+document.getElementById("toggleMission").onclick = () => document.getElementById("pMission").classList.toggle("hide");
+document.getElementById("nextTurnBtn").onclick = () => { if (state.turn < 8) state.turn++; broadcast({ type: "state", state }); renderTV(); };
+document.getElementById("payoutTvBtn").onclick = () => {
+  Object.values(state.players).forEach(p => p.cash += 15);
+  state.feed.push("Rendite incassate (+15$ a testa).");
+  broadcast({ type: "state", state }); renderTV();
+};
+</script>
+</body>
+</html>

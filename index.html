@@ -8,23 +8,30 @@
     :root { --bg:#0e1015; --card:#171b24; --card2:#202634; --txt:#f2f5fa; --mut:#9aa5b8; --acc:#e5a93c; --bad:#e05252; --ok:#33a86b; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); padding:14px; }
-    .wrap { max-width:1100px; margin:0 auto; display:grid; gap:14px; }
+    .wrap { max-width:1120px; margin:0 auto; display:grid; gap:14px; }
     .card { background:var(--card); border:1px solid #2d3546; border-radius:14px; padding:14px; }
     .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
     input, select, button { background:var(--card2); color:var(--txt); border:1px solid #394359; border-radius:10px; padding:9px 12px; font-size:0.95rem; }
     button { cursor:pointer; font-weight:700; }
     button.pri { background:var(--acc); color:#111; border-color:var(--acc); }
+    button.dan { background:#3a1d22; color:#ffb4b4; border-color:#7d333d; }
+    button:disabled { opacity:0.45; cursor:not-allowed; }
     .big-nums { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:10px 0; }
     .box { background:var(--card2); border-radius:12px; padding:12px; text-align:center; }
     .box b { font-size:1.6rem; display:block; }
     .box small { color:var(--mut); }
-    .tv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
-    .p-tile { background:var(--card2); border-left:5px solid var(--acc); border-radius:10px; padding:10px; }
+    .tv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:10px; }
+    .p-tile { background:var(--card2); border-left:6px solid var(--acc); border-radius:10px; padding:10px; }
+    .role-pill { display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:700; padding:3px 9px; border-radius:999px; background:#10141c; border:1px solid #343d52; }
+    .role-dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
     .tag { font-size:0.78rem; padding:3px 8px; border-radius:999px; background:#10141c; border:1px solid #343d52; color:var(--mut); }
     .tag.ok { color:#8ef0b8; border-color:#2d6a4f; }
+    .tag.warn { color:#ffd38a; border-color:#7a5a22; }
     .qr-box { display:flex; flex-wrap:wrap; gap:14px; align-items:center; background:var(--card2); border-radius:12px; padding:12px; margin-bottom:12px; }
     #qrCanvasWrap { background:#fff; padding:8px; border-radius:10px; line-height:0; }
     .join-url { font-size:0.85rem; color:var(--mut); word-break:break-all; margin-top:6px; }
+    .role-perk { font-size:0.86rem; color:var(--mut); margin:8px 0 12px; }
+    .feed-item { padding:4px 0 4px 10px; border-left:3px solid #394359; margin-bottom:4px; }
     .hide { display:none; }
   </style>
 </head>
@@ -33,12 +40,16 @@
   <div class="card row" id="lobby">
     <div class="row" style="gap:8px;">
       <strong>CITTÀ CRIMINALE</strong>
-      <input id="roomInput" value="CRIM-10" style="width:110px;" />
+      <input id="roomInput" value="CRIM-10" style="width:105px;" />
       <select id="modeSel">
         <option value="player">Scheda Giocatore (Telefono)</option>
         <option value="tv">Tabellone Comune (TV)</option>
       </select>
-      <input id="nameInput" placeholder="Tuo nome (es. Marco)" style="width:160px;" />
+      <input id="nameInput" placeholder="Tuo nome (es. Marco)" style="width:155px;" />
+      <span id="playerRoleControls" class="row" style="gap:6px;">
+        <select id="roleSel" style="min-width:190px;"></select>
+        <button type="button" id="randomRoleBtn" title="Scegli un ruolo libero a caso">Casuale</button>
+      </span>
       <button class="pri" id="enterBtn">Entra</button>
     </div>
     <span class="tag" id="syncStatus">In attesa di connessione...</span>
@@ -46,9 +57,17 @@
 
   <div class="card hide" id="playerView">
     <div class="row">
-      <div><strong id="pTitle">Boss</strong> <span class="tag" id="pRoom"></span></div>
-      <span class="tag" id="pTurn">Turno 1/8</span>
+      <div class="row" style="gap:8px;">
+        <strong id="pTitle">Boss</strong>
+        <span class="role-pill" id="pRoleBadge"><span class="role-dot" id="pRoleDot"></span><span id="pRoleName">Ruolo</span></span>
+        <span class="tag" id="pRoom"></span>
+      </div>
+      <div class="row" style="gap:6px;">
+        <button id="resyncBtn">Risincronizza</button>
+        <span class="tag" id="pTurn">Turno 1/8</span>
+      </div>
     </div>
+    <div class="role-perk" id="pPerk"></div>
     <div class="big-nums">
       <div class="box"><b id="pCash">50$</b><small>Cassa</small></div>
       <div class="box"><b id="pInf">1</b><small>Influenza</small></div>
@@ -75,6 +94,7 @@
         <button id="toggleQrBtn">QR Ingresso</button>
         <button class="pri" id="nextTurnBtn">Avanza Turno</button>
         <button id="payoutTvBtn">Incassa Rendite</button>
+        <button class="dan" id="resetGameBtn">Reset Partita</button>
       </div>
     </div>
 
@@ -105,12 +125,29 @@ const SUPABASE_CONFIG = {
   anonKey: "sb_publishable_vPR0j9fFs5xoAnNnvFu9LA_ncKAOCoJ"
 };
 
+const ROLES = [
+  { id: "notaio", name: "Notaio", color: "#e5a93c", perk: "Riduce o blocca una sanzione/debito una volta a partita." },
+  { id: "ombra", name: "Ombra", color: "#8b5cf6", perk: "Voto o reazione tenuti coperti fino alla rivelazione." },
+  { id: "banchiere", name: "Banchiere", color: "#10b981", perk: "Bonus sulle rendite e condizioni migliori sui prestiti." },
+  { id: "avvocato", name: "Avvocato", color: "#3b82f6", perk: "Attenua gli effetti di una Talpa o riduce il danno da Retata." },
+  { id: "faccendiere", name: "Faccendiere", color: "#f97316", perk: "Sposta influenza o media accordi tra due boss." },
+  { id: "sbirro", name: "Sbirro Corrotto", color: "#64748b", perk: "Controllo sul tavolo: peso extra durante la Retata." },
+  { id: "sicario", name: "Sicario", color: "#ef4444", perk: "Pressione diretta: costringe un bersaglio a esporsi." },
+  { id: "contabile", name: "Contabile", color: "#cbd5e1", perk: "Bonus di chiusura se mantieni bassi i debiti." },
+  { id: "spia", name: "Spia", color: "#06b6d4", perk: "Raccolta informazioni e cambio missione/lettura turno." },
+  { id: "padrino", name: "Padrino", color: "#9f1239", perk: "Comando del quartiere: spareggio e prestigio." }
+];
+
 const MISSIONS = [
   "Controlla 2 proprietà dello stesso quartiere a fine turno 8.",
   "Chiudi con almeno 120$ e 0 Debiti d'Onore.",
   "Vinci o ribalta 2 sfide dirette.",
   "Arriva a 6+ Influenza totale."
 ];
+
+function getRoleById(id) {
+  return ROLES.find(r => r.id === id) || ROLES[0];
+}
 
 let bc = null;
 let sbChannel = null;
@@ -126,7 +163,40 @@ let state = { turn: 1, event: "Notte del Contrabbando (+15$ a chi ha proprietà)
   const qMode = params.get("mode");
   if (qRoom) document.getElementById("roomInput").value = qRoom.toUpperCase();
   if (qMode === "tv" || qMode === "player") document.getElementById("modeSel").value = qMode;
+  updateLobbyModeUI();
+  populateRoleSelect();
 })();
+
+function updateLobbyModeUI() {
+  const m = document.getElementById("modeSel").value;
+  document.getElementById("playerRoleControls").classList.toggle("hide", m !== "player");
+}
+
+function getTakenRoleIds(excludePlayerId = null) {
+  const taken = new Set();
+  Object.values(state.players || {}).forEach(p => {
+    if (p.id !== excludePlayerId && p.roleId) taken.add(p.roleId);
+  });
+  return taken;
+}
+
+function populateRoleSelect(preferredId = null) {
+  const sel = document.getElementById("roleSel");
+  const taken = getTakenRoleIds(myId);
+  const current = preferredId || sel.value;
+
+  sel.innerHTML = ROLES.map(r => {
+    const isTaken = taken.has(r.id);
+    return `<option value="${r.id}" ${isTaken ? "disabled" : ""}>${r.name}${isTaken ? " (occupato)" : ""}</option>`;
+  }).join("");
+
+  if (current && !taken.has(current)) {
+    sel.value = current;
+  } else {
+    const free = ROLES.find(r => !taken.has(r.id));
+    if (free) sel.value = free.id;
+  }
+}
 
 function getPlayerJoinUrl(roomCode) {
   const base = window.location.origin + window.location.pathname;
@@ -156,33 +226,78 @@ function hasSupabaseConfig() {
     !SUPABASE_CONFIG.anonKey.includes("INCOLLA_QUI");
 }
 
-function setStatus(text, ok = false) {
+function setStatus(text, kind = "neutral") {
   const el = document.getElementById("syncStatus");
   el.textContent = text;
-  el.classList.toggle("ok", ok);
+  el.classList.toggle("ok", kind === "ok");
+  el.classList.toggle("warn", kind === "warn");
+}
+
+function pickRoleForPlayer(playerId, requestedRoleId) {
+  const taken = getTakenRoleIds(playerId);
+  const existing = state.players[playerId];
+  if (existing && existing.roleId && !taken.has(existing.roleId) && (!requestedRoleId || requestedRoleId === existing.roleId)) {
+    return getRoleById(existing.roleId);
+  }
+  if (requestedRoleId && !taken.has(requestedRoleId)) {
+    return getRoleById(requestedRoleId);
+  }
+  return ROLES.find(r => !taken.has(r.id)) || getRoleById(requestedRoleId);
+}
+
+function pushFeed(text, color = "#e5a93c") {
+  state.feed.push({ text, color });
 }
 
 function handleIncomingMessage(m) {
   if (!m || !m.type) return;
+
   if (m.type === "state") {
     state = m.state;
+    populateRoleSelect();
     mode === "tv" ? renderTV() : renderPlayer();
+    return;
   }
+
+  if (m.type === "sync_request" && mode === "tv") {
+    broadcast({ type: "state", state });
+    return;
+  }
+
   if (m.type === "join" && mode === "tv") {
-    state.players[m.id] = state.players[m.id] || {
+    const chosen = pickRoleForPlayer(m.id, m.roleId);
+    const prev = state.players[m.id];
+    const roleChanged = !prev || prev.roleId !== chosen.id;
+
+    state.players[m.id] = {
       id: m.id,
-      name: m.name,
-      cash: 50,
-      inf: 1,
-      debt: 0,
-      mission: MISSIONS[Object.keys(state.players).length % MISSIONS.length]
+      name: m.name || prev?.name || "Boss",
+      roleId: chosen.id,
+      roleName: chosen.name,
+      color: chosen.color,
+      perk: chosen.perk,
+      cash: prev?.cash ?? 50,
+      inf: prev?.inf ?? 1,
+      debt: prev?.debt ?? 0,
+      mission: prev?.mission || MISSIONS[Object.keys(state.players).length % MISSIONS.length]
     };
-    state.feed.push(`${m.name} è entrato nella stanza.`);
+
+    if (!prev) {
+      pushFeed(`${state.players[m.id].name} è entrato come ${chosen.name}.`, chosen.color);
+    } else if (roleChanged) {
+      pushFeed(`${state.players[m.id].name} ora è ${chosen.name}.`, chosen.color);
+    }
+
     broadcast({ type: "state", state });
     renderTV();
+    return;
   }
+
   if (m.type === "act" && mode === "tv") {
-    state.feed.push(`${m.name}: ${m.label}`);
+    const p = state.players[m.id];
+    const color = p?.color || "#e5a93c";
+    const roleLabel = p?.roleName ? ` (${p.roleName})` : "";
+    pushFeed(`${m.name}${roleLabel}: ${m.label}`, color);
     broadcast({ type: "state", state });
     renderTV();
   }
@@ -214,10 +329,12 @@ function connectRoom(roomCode) {
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           useSupabase = true;
-          setStatus(`Supabase Realtime attivo · Stanza ${roomCode}`, true);
+          setStatus(`Supabase Realtime attivo · Stanza ${roomCode}`, "ok");
           if (mode === "player") {
             const name = (document.getElementById("nameInput").value || "Boss").trim();
-            broadcast({ type: "join", id: myId, name });
+            const roleId = document.getElementById("roleSel").value;
+            broadcast({ type: "join", id: myId, name, roleId });
+            broadcast({ type: "sync_request", id: myId });
           } else {
             broadcast({ type: "state", state });
           }
@@ -225,7 +342,7 @@ function connectRoom(roomCode) {
       });
   } else {
     useSupabase = false;
-    setStatus("Fallback locale (stesso browser) · inserisci chiavi Supabase per 10 telefoni");
+    setStatus("Fallback locale (stesso browser) · inserisci chiavi Supabase per 10 telefoni", "warn");
   }
 }
 
@@ -234,20 +351,34 @@ function renderTV() {
   document.getElementById("tvTurn").textContent = `Turno ${state.turn} / 8`;
   document.getElementById("tvEvent").textContent = "Evento: " + state.event;
   renderQR(room);
+
   const list = Object.values(state.players);
   document.getElementById("tvPlayers").innerHTML = list.map(p => `
-    <div class="p-tile">
-      <strong>${p.name}</strong><br/>
-      <small>Cassa: ${p.cash}$ · Inf: ${p.inf} · Debiti: ${p.debt}</small>
+    <div class="p-tile" style="border-left-color:${p.color || "#e5a93c"};">
+      <div class="row" style="gap:6px; justify-content:flex-start;">
+        <strong>${p.name}</strong>
+        <span class="role-pill"><span class="role-dot" style="background:${p.color || "#e5a93c"};"></span>${p.roleName || "Boss"}</span>
+      </div>
+      <small style="display:block; margin-top:6px; color:var(--mut);">Cassa: ${p.cash}$ · Inf: ${p.inf} · Debiti: ${p.debt}</small>
     </div>
   `).join("") || "<span class='tag'>In attesa dei 10 telefoni...</span>";
-  document.getElementById("tvFeed").innerHTML = state.feed.slice(-8).reverse().map(x => `<div>• ${x}</div>`).join("");
+
+  document.getElementById("tvFeed").innerHTML = state.feed.slice(-10).reverse().map(item => {
+    const text = typeof item === "string" ? item : item.text;
+    const color = typeof item === "string" ? "#394359" : (item.color || "#394359");
+    return `<div class="feed-item" style="border-left-color:${color};">${text}</div>`;
+  }).join("");
 }
 
 function renderPlayer() {
   const me = state.players[myId];
   if (!me) return;
+  const color = me.color || "#e5a93c";
   document.getElementById("pTitle").textContent = me.name;
+  document.getElementById("pRoleName").textContent = me.roleName || "Boss";
+  document.getElementById("pRoleDot").style.background = color;
+  document.getElementById("pRoleBadge").style.borderColor = color;
+  document.getElementById("pPerk").textContent = me.perk || "";
   document.getElementById("pRoom").textContent = "Stanza " + room;
   document.getElementById("pTurn").textContent = `Turno ${state.turn} / 8`;
   document.getElementById("pCash").textContent = me.cash + "$";
@@ -256,10 +387,21 @@ function renderPlayer() {
   document.getElementById("pMission").textContent = me.mission;
 }
 
+document.getElementById("modeSel").onchange = updateLobbyModeUI;
+
+document.getElementById("randomRoleBtn").onclick = () => {
+  const taken = getTakenRoleIds(myId);
+  const free = ROLES.filter(r => !taken.has(r.id));
+  if (!free.length) return;
+  const pick = free[Math.floor(Math.random() * free.length)];
+  document.getElementById("roleSel").value = pick.id;
+};
+
 document.getElementById("enterBtn").onclick = () => {
   room = (document.getElementById("roomInput").value || "CRIM-10").trim().toUpperCase();
   mode = document.getElementById("modeSel").value;
   const name = (document.getElementById("nameInput").value || "Boss").trim();
+  const roleId = document.getElementById("roleSel").value;
 
   document.getElementById("playerView").classList.toggle("hide", mode !== "player");
   document.getElementById("tvView").classList.toggle("hide", mode !== "tv");
@@ -268,11 +410,17 @@ document.getElementById("enterBtn").onclick = () => {
     myId = localStorage.getItem("cc_id_" + room) || ("p_" + Math.random().toString(36).slice(2, 7));
     localStorage.setItem("cc_id_" + room, myId);
     connectRoom(room);
-    broadcast({ type: "join", id: myId, name });
+    broadcast({ type: "join", id: myId, name, roleId });
+    broadcast({ type: "sync_request", id: myId });
   } else {
     connectRoom(room);
     renderTV();
   }
+};
+
+document.getElementById("resyncBtn").onclick = () => {
+  broadcast({ type: "sync_request", id: myId });
+  document.getElementById("pFeedback").textContent = "Richiesta di sincronizzazione inviata alla TV...";
 };
 
 window.sendAct = (code) => {
@@ -289,6 +437,7 @@ window.sendAct = (code) => {
 
 document.getElementById("toggleMission").onclick = () => document.getElementById("pMission").classList.toggle("hide");
 document.getElementById("toggleQrBtn").onclick = () => document.getElementById("tvQrBox").classList.toggle("hide");
+
 document.getElementById("copyLinkBtn").onclick = async () => {
   const url = getPlayerJoinUrl(room);
   try {
@@ -298,14 +447,31 @@ document.getElementById("copyLinkBtn").onclick = async () => {
     document.getElementById("copyFeedback").textContent = "Copia manuale";
   }
 };
+
 document.getElementById("nextTurnBtn").onclick = () => {
   if (state.turn < 8) state.turn++;
   broadcast({ type: "state", state });
   renderTV();
 };
+
 document.getElementById("payoutTvBtn").onclick = () => {
-  Object.values(state.players).forEach(p => p.cash += 15);
-  state.feed.push("Rendite incassate (+15$ a testa).");
+  Object.values(state.players).forEach(p => {
+    const bonus = p.roleId === "banchiere" ? 20 : 15;
+    p.cash += bonus;
+  });
+  pushFeed("Rendite incassate (+15$ · Banchiere +20$).", "#10b981");
+  broadcast({ type: "state", state });
+  renderTV();
+};
+
+document.getElementById("resetGameBtn").onclick = () => {
+  state = {
+    turn: 1,
+    event: "Notte del Contrabbando (+15$ a chi ha proprietà)",
+    players: {},
+    feed: [{ text: "Partita resettata. I ruoli sono di nuovo liberi.", color: "#e5a93c" }]
+  };
+  populateRoleSelect();
   broadcast({ type: "state", state });
   renderTV();
 };

@@ -146,7 +146,7 @@
     <div class="big-nums tabnum">
       <div class="box"><b id="pCash">50$</b><small>Cassa</small></div>
       <div class="box"><b id="pInf">1</b><small>Influenza</small></div>
-      <div class="box"><b id="pDebt">0</b><small>Debiti (-2 PB)</small></div>
+      <div class="box"><b id="pDebt">0</b><small>Debiti (-20 PB)</small></div>
     </div>
 
     <div class="card" style="background:var(--card2); margin-bottom:10px; padding:10px;">
@@ -160,11 +160,11 @@
         <select id="targetDistrictSel" style="flex:1; min-width:170px;"></select>
       </div>
       <div class="action-grid">
-        <button class="pri" onclick="sendAct('vote')">Vota Retata</button>
+        <button class="pri" onclick="sendAct('vote')">Vota Retata (+Calore)</button>
         <button onclick="sendAct('claim')">Presidia Quartiere</button>
-        <button onclick="sendAct('rx_alibi')">Reazione: Alibi</button>
-        <button onclick="sendAct('rx_talpa')">Reazione: Talpa</button>
-        <button onclick="sendAct('rx_doppia')" style="grid-column:span 2;">Reazione: Doppia Croce</button>
+        <button id="btn_rx_alibi" onclick="sendAct('rx_alibi')">Alibi (1)</button>
+        <button id="btn_rx_talpa" onclick="sendAct('rx_talpa')">Talpa (1)</button>
+        <button id="btn_rx_doppia" onclick="sendAct('rx_doppia')" style="grid-column:span 2;">Doppia Croce — Ruba Quartiere (1)</button>
       </div>
     </div>
     <p id="pFeedback" style="color:var(--mut); margin:0; font-size:0.88rem;"></p>
@@ -503,7 +503,8 @@ function handleIncomingMessage(m) {
       cash: prev?.cash ?? 50,
       inf: prev?.inf ?? 1,
       debt: prev?.debt ?? 0,
-      mission: prev?.mission || MISSIONS[Object.keys(state.players).length % MISSIONS.length]
+      mission: prev?.mission || MISSIONS[Object.keys(state.players).length % MISSIONS.length],
+      reactions: prev?.reactions || { rx_alibi: 1, rx_talpa: 1, rx_doppia: 1 }
     };
     if (!prev) pushFeed(`${state.players[m.id].name} entra come ${chosen.name}.`, chosen.color);
     else if (prev.roleId !== chosen.id) pushFeed(`${state.players[m.id].name} ora è ${chosen.name}.`, chosen.color);
@@ -520,16 +521,72 @@ function handleIncomingMessage(m) {
     const dId = state.districts[m.districtId] ? m.districtId : "centro";
     const dMeta = getDistrictById(dId);
     const ds = state.districts[dId];
+    const roleLabel = p?.roleName ? ` (${p.roleName})` : "";
+
+    if (p && !p.reactions) p.reactions = { rx_alibi: 1, rx_talpa: 1, rx_doppia: 1 };
+
+    let effectSummary = "";
 
     if (m.code === "vote" && ds) {
       ds.heat = Math.min(3, (ds.heat || 0) + 1);
+      effectSummary = `Calore ${ds.heat}/3`;
     } else if (m.code === "claim" && ds && p) {
       ds.ownerId = p.id;
       p.inf += 1;
+      effectSummary = `presidiato (+1 Inf)`;
+    } else if (m.code === "rx_alibi" && p && ds) {
+      if ((p.reactions.rx_alibi ?? 0) <= 0) {
+        effectSummary = `ALIBI esaurito`;
+      } else {
+        p.reactions.rx_alibi -= 1;
+        ds.heat = Math.max(0, (ds.heat || 0) - 1);
+        if (p.debt > 0) {
+          p.debt -= 1;
+          effectSummary = `ALIBI: Calore -1, -1 Debito`;
+        } else {
+          p.cash += 10;
+          effectSummary = `ALIBI: Calore -1, +10$`;
+        }
+      }
+    } else if (m.code === "rx_talpa" && p && ds) {
+      if ((p.reactions.rx_talpa ?? 0) <= 0) {
+        effectSummary = `TALPA esaurita`;
+      } else {
+        p.reactions.rx_talpa -= 1;
+        ds.heat = Math.min(3, (ds.heat || 0) + 1);
+        const owner = ds.ownerId ? state.players?.[ds.ownerId] : null;
+        if (owner && owner.id !== p.id) {
+          const isProtected = owner.roleId === "avvocato" || owner.roleId === "notaio";
+          if (!isProtected) {
+            owner.debt += 1;
+            effectSummary = `TALPA: Calore ${ds.heat}/3, ${owner.name} +1 Debito`;
+          } else {
+            effectSummary = `TALPA: Calore ${ds.heat}/3 (${owner.name} protetto)`;
+          }
+        } else {
+          effectSummary = `TALPA: Calore ${ds.heat}/3`;
+        }
+      }
+    } else if (m.code === "rx_doppia" && p && ds) {
+      if ((p.reactions.rx_doppia ?? 0) <= 0) {
+        effectSummary = `DOPPIA CROCE esaurita`;
+      } else {
+        p.reactions.rx_doppia -= 1;
+        ds.heat = Math.min(3, (ds.heat || 0) + 1);
+        const prevOwner = ds.ownerId ? state.players?.[ds.ownerId] : null;
+        ds.ownerId = p.id;
+        if (prevOwner && prevOwner.id !== p.id) {
+          prevOwner.inf = Math.max(0, prevOwner.inf - 1);
+          p.inf += 1;
+          effectSummary = `DOPPIA CROCE: rubato a ${prevOwner.name} (+Calore)`;
+        } else {
+          p.inf += 1;
+          effectSummary = `DOPPIA CROCE: preso +1 Inf (+Calore)`;
+        }
+      }
     }
 
-    const roleLabel = p?.roleName ? ` (${p.roleName})` : "";
-    pushFeed(`${m.name}${roleLabel}: ${m.label} → ${dMeta.name}`, color);
+    pushFeed(`${m.name}${roleLabel}: ${m.label} → ${dMeta.name}${effectSummary ? " · " + effectSummary : ""}`, color);
     saveTvState();
     broadcast({ type: "state", state });
     renderTV();
@@ -690,6 +747,17 @@ function renderPlayer() {
   document.getElementById("pInf").textContent = me.inf;
   document.getElementById("pDebt").textContent = me.debt;
   document.getElementById("pMission").textContent = me.mission;
+
+  const rx = me.reactions || { rx_alibi: 1, rx_talpa: 1, rx_doppia: 1 };
+  const bAlibi = document.getElementById("btn_rx_alibi");
+  const bTalpa = document.getElementById("btn_rx_talpa");
+  const bDoppia = document.getElementById("btn_rx_doppia");
+  bAlibi.textContent = `Alibi (${rx.rx_alibi ?? 0})`;
+  bTalpa.textContent = `Talpa (${rx.rx_talpa ?? 0})`;
+  bDoppia.textContent = `Doppia Croce (${rx.rx_doppia ?? 0})`;
+  bAlibi.disabled = (rx.rx_alibi ?? 0) <= 0;
+  bTalpa.disabled = (rx.rx_talpa ?? 0) <= 0;
+  bDoppia.disabled = (rx.rx_doppia ?? 0) <= 0;
 }
 
 document.getElementById("modeSel").onchange = updateLobbyModeUI;
@@ -786,8 +854,9 @@ document.getElementById("raidBtn").onclick = () => {
   if (!ds) return;
   if (ds.ownerId && state.players?.[ds.ownerId]) {
     const victim = state.players[ds.ownerId];
-    victim.debt += 1;
-    pushFeed(`RETATA a ${hottest.name}! ${victim.name} subisce +1 Debito.`, "#ef4444");
+    const dmg = victim.roleId === "avvocato" ? 0 : 1;
+    victim.debt += dmg;
+    pushFeed(`RETATA a ${hottest.name}! ${victim.name} subisce +${dmg} Debito.`, "#ef4444");
   } else {
     pushFeed(`RETATA a ${hottest.name}! Nessun boss scoperto.`, "#ef4444");
   }

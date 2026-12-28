@@ -228,9 +228,7 @@
             </pattern>
           </defs>
           <rect width="760" height="440" fill="url(#grid)" opacity="0.7"/>
-          <!-- Strade / Collegamenti tra quartieri -->
           <g id="mapRoads" stroke="#33415a" stroke-width="5" stroke-linecap="round" opacity="0.75"></g>
-          <!-- Quartieri generati da JS -->
           <g id="mapDistricts"></g>
         </svg>
       </div>
@@ -359,7 +357,10 @@ function loadTvState(roomCode) {
     const raw = localStorage.getItem("cc_state_" + roomCode);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
     if (!parsed.districts) parsed.districts = createInitialDistrictState();
+    if (!parsed.players) parsed.players = {};
+    if (!Array.isArray(parsed.feed)) parsed.feed = [];
     return parsed;
   } catch {
     return null;
@@ -458,24 +459,27 @@ function pushFeed(text, color = "#e5a93c") {
 }
 
 function pulseDistrict(districtId, color = "#e5a93c") {
-  const ds = state.districts[districtId];
+  const ds = state.districts?.[districtId];
   if (ds) ds.lastColor = color;
   renderMap();
   const node = document.querySelector(`[data-district="${districtId}"]`);
   if (!node) return;
   node.classList.remove("pulsing");
-  void node.getBBox();
-  node.classList.add("pulsing");
   clearTimeout(pulseTimers[districtId]);
-  pulseTimers[districtId] = setTimeout(() => node.classList.remove("pulsing"), 2300);
+  requestAnimationFrame(() => {
+    node.classList.add("pulsing");
+    pulseTimers[districtId] = setTimeout(() => node.classList.remove("pulsing"), 2300);
+  });
 }
 
 function handleIncomingMessage(m) {
   if (!m || !m.type) return;
 
   if (m.type === "state") {
-    state = m.state;
+    state = m.state || createInitialState();
     if (!state.districts) state.districts = createInitialDistrictState();
+    if (!state.players) state.players = {};
+    if (!Array.isArray(state.feed)) state.feed = [];
     populateRoleSelect();
     mode === "tv" ? renderTV() : renderPlayer();
     return;
@@ -510,9 +514,10 @@ function handleIncomingMessage(m) {
   }
 
   if (m.type === "act" && mode === "tv") {
-    const p = state.players[m.id];
+    if (!state.districts) state.districts = createInitialDistrictState();
+    const p = state.players?.[m.id];
     const color = p?.color || "#e5a93c";
-    const dId = m.districtId || "centro";
+    const dId = state.districts[m.districtId] ? m.districtId : "centro";
     const dMeta = getDistrictById(dId);
     const ds = state.districts[dId];
 
@@ -541,6 +546,12 @@ function broadcast(msg) {
 
 function connectRoom(roomCode) {
   bc?.close();
+  if (sbChannel && typeof sbChannel.unsubscribe === "function") {
+    sbChannel.unsubscribe();
+    sbChannel = null;
+  }
+  useSupabase = false;
+
   bc = new BroadcastChannel("citta_criminale_" + roomCode);
   bc.onmessage = (e) => handleIncomingMessage(e.data);
 
@@ -561,8 +572,12 @@ function connectRoom(roomCode) {
             broadcast({ type: "join", id: myId, name, roleId });
             broadcast({ type: "sync_request", id: myId });
           } else {
+            saveTvState();
             broadcast({ type: "state", state });
           }
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          useSupabase = false;
+          setStatus(`Errore Realtime (${status}) · locale`, "warn");
         }
       });
   } else {
@@ -581,8 +596,8 @@ function renderMap() {
 
   const distG = document.getElementById("mapDistricts");
   distG.innerHTML = DISTRICTS.map(d => {
-    const ds = state.districts[d.id] || { ownerId: null, heat: 0, lastColor: null };
-    const owner = ds.ownerId ? state.players[ds.ownerId] : null;
+    const ds = state.districts?.[d.id] || { ownerId: null, heat: 0, lastColor: null };
+    const owner = ds.ownerId ? state.players?.[ds.ownerId] : null;
     const stroke = owner ? owner.color : (ds.heat >= 3 ? "#ef4444" : "#3f4c66");
     const pulseColor = ds.lastColor || stroke;
     const ownerText = owner ? `${escapeHtml(owner.name)}` : "Libero";
@@ -605,7 +620,7 @@ function renderMap() {
 
 window.onMapDistrictClick = (districtId) => {
   if (mode !== "tv") return;
-  const ds = state.districts[districtId];
+  const ds = state.districts?.[districtId];
   if (!ds) return;
   ds.heat = ds.heat >= 3 ? 0 : ds.heat + 1;
   const dMeta = getDistrictById(districtId);
@@ -623,11 +638,10 @@ function renderTV() {
   renderQR(room);
   renderMap();
 
-  // Radar
   let totalHeat = 0;
   const maxHeat = DISTRICTS.length * 3;
   document.getElementById("radarList").innerHTML = DISTRICTS.map(d => {
-    const heat = state.districts[d.id]?.heat || 0;
+    const heat = state.districts?.[d.id]?.heat || 0;
     totalHeat += heat;
     const pips = [0, 1, 2].map(i => `<span class="pip ${i < heat ? "on" : ""}"></span>`).join("");
     return `<div class="radar-item"><span>${escapeHtml(d.name)}</span><span class="heat-pips">${pips}</span></div>`;
@@ -635,8 +649,7 @@ function renderTV() {
   document.getElementById("cityHeatLabel").textContent = `${totalHeat} / ${maxHeat}`;
   document.getElementById("cityHeatFill").style.width = `${Math.round((totalHeat / maxHeat) * 100)}%`;
 
-  // Giocatori & Classifica
-  const list = Object.values(state.players);
+  const list = Object.values(state.players || {});
   const ranked = [...list].sort((a, b) => (b.cash + b.inf * 15 - b.debt * 20) - (a.cash + a.inf * 15 - a.debt * 20));
   document.getElementById("tvRank").innerHTML = ranked.map((p, idx) => `
     <div class="radar-item" style="border-left:4px solid ${p.color || "#e5a93c"}; margin-bottom:0;">
@@ -655,7 +668,7 @@ function renderTV() {
     </div>
   `).join("") || "<span class='tag'>In attesa dei telefoni...</span>";
 
-  document.getElementById("tvFeed").innerHTML = state.feed.slice(-12).reverse().map(item => {
+  document.getElementById("tvFeed").innerHTML = (state.feed || []).slice(-12).reverse().map(item => {
     const text = typeof item === "string" ? item : item.text;
     const color = typeof item === "string" ? "#394359" : (item.color || "#394359");
     return `<div class="feed-item" style="border-left-color:${color};">${escapeHtml(text)}</div>`;
@@ -663,7 +676,7 @@ function renderTV() {
 }
 
 function renderPlayer() {
-  const me = state.players[myId];
+  const me = state.players?.[myId];
   if (!me) return;
   const color = me.color || "#e5a93c";
   document.getElementById("pTitle").textContent = me.name;
@@ -705,7 +718,7 @@ document.getElementById("enterBtn").onclick = () => {
     broadcast({ type: "sync_request", id: myId });
   } else {
     const saved = loadTvState(room);
-    if (saved) state = saved;
+    state = saved || createInitialState();
     connectRoom(room);
     renderTV();
   }
@@ -726,9 +739,10 @@ window.sendAct = (code) => {
   };
   const districtId = document.getElementById("targetDistrictSel").value;
   const districtName = getDistrictById(districtId).name;
-  const name = state.players[myId]?.name || document.getElementById("nameInput").value || "Giocatore";
+  const name = state.players?.[myId]?.name || document.getElementById("nameInput").value || "Giocatore";
+  const via = useSupabase ? "Realtime+BC" : "solo BC locale";
   broadcast({ type: "act", id: myId, name, code, districtId, label: labels[code] || code });
-  document.getElementById("pFeedback").textContent = `Inviato alla TV: ${labels[code]} su ${districtName}.`;
+  document.getElementById("pFeedback").textContent = `Inviato (${via}): ${labels[code]} su ${districtName}.`;
 };
 
 document.getElementById("toggleMission").onclick = () => document.getElementById("pMission").classList.toggle("hide");
@@ -755,8 +769,8 @@ document.getElementById("nextTurnBtn").onclick = () => {
 };
 
 document.getElementById("payoutTvBtn").onclick = () => {
-  Object.values(state.players).forEach(p => {
-    const ownedRent = DISTRICTS.reduce((sum, d) => sum + (state.districts[d.id]?.ownerId === p.id ? d.rent : 0), 0);
+  Object.values(state.players || {}).forEach(p => {
+    const ownedRent = DISTRICTS.reduce((sum, d) => sum + (state.districts?.[d.id]?.ownerId === p.id ? d.rent : 0), 0);
     const base = p.roleId === "banchiere" ? 20 : 15;
     p.cash += base + ownedRent;
   });
@@ -767,9 +781,10 @@ document.getElementById("payoutTvBtn").onclick = () => {
 };
 
 document.getElementById("raidBtn").onclick = () => {
-  const hottest = [...DISTRICTS].sort((a, b) => (state.districts[b.id]?.heat || 0) - (state.districts[a.id]?.heat || 0))[0];
-  const ds = state.districts[hottest.id];
-  if (ds.ownerId && state.players[ds.ownerId]) {
+  const hottest = [...DISTRICTS].sort((a, b) => (state.districts?.[b.id]?.heat || 0) - (state.districts?.[a.id]?.heat || 0))[0];
+  const ds = state.districts?.[hottest.id];
+  if (!ds) return;
+  if (ds.ownerId && state.players?.[ds.ownerId]) {
     const victim = state.players[ds.ownerId];
     victim.debt += 1;
     pushFeed(`RETATA a ${hottest.name}! ${victim.name} subisce +1 Debito.`, "#ef4444");

@@ -22,6 +22,7 @@
     button { cursor:pointer; font-weight:700; transition:transform .08s ease, border-color .15s ease; }
     button:active { transform:scale(0.98); }
     button.pri { background:var(--acc); color:#111; border-color:var(--acc); }
+    button.ok { background:#163827; color:#86efac; border-color:#22c55e; }
     button.dan { background:#3a1d22; color:#ffb4b4; border-color:#7d333d; }
     button:disabled { opacity:0.45; cursor:not-allowed; }
     .hide { display:none !important; }
@@ -49,6 +50,25 @@
     .role-perk { font-size:0.86rem; color:var(--mut); margin:6px 0 8px; }
     .target-box { background:#101520; border:1px solid #2f3a52; border-radius:12px; padding:10px; margin-bottom:10px; }
     .action-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+    .bribe-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+    .offer-card {
+      background:#161c2a; border:1px solid #e5a93c; border-radius:10px;
+      padding:9px; margin-top:8px; display:grid; gap:6px; font-size:0.88rem;
+    }
+
+    /* Banner Contratti TV */
+    .contracts-banner { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+    .contract-chip {
+      display:inline-flex; align-items:center; gap:8px;
+      padding:8px 12px; border-radius:12px;
+      background:linear-gradient(90deg, rgba(229,169,60,0.18), rgba(20,24,33,0.95));
+      border:1px solid #e5a93c; color:#fff5dc; font-size:0.9rem; font-weight:700;
+      box-shadow:0 0 18px rgba(229,169,60,0.15);
+    }
+    .contract-timer {
+      background:#0b0d12; color:#ffd38a; border:1px solid #7a5a22;
+      padding:2px 8px; border-radius:999px; font-size:0.78rem; font-variant-numeric:tabular-nums;
+    }
 
     /* Layout Tabellone TV 16:9 */
     .tv-board-layout {
@@ -154,6 +174,17 @@
       <div id="pMission" class="hide" style="margin-top:8px; color:var(--acc); font-size:0.9rem;"></div>
     </div>
 
+    <!-- OFFERTE RICEVUTE (CODA) -->
+    <div class="target-box" id="inboxBox" style="border-color:#e5a93c;">
+      <div class="row">
+        <strong style="color:var(--acc);">Offerte / Tangenti Ricevute</strong>
+        <span class="tag tabnum" id="inboxCount">0</span>
+      </div>
+      <div id="inboxList">
+        <div style="font-size:0.84rem; color:var(--mut); margin-top:6px;">Nessuna offerta in attesa.</div>
+      </div>
+    </div>
+
     <div class="target-box">
       <div class="row" style="margin-bottom:8px;">
         <label for="targetDistrictSel" style="font-size:0.86rem; font-weight:700;">Quartiere Bersaglio:</label>
@@ -167,6 +198,29 @@
         <button id="btn_rx_doppia" onclick="sendAct('rx_doppia')" style="grid-column:span 2;">Doppia Croce — Ruba Quartiere (1)</button>
       </div>
     </div>
+
+    <div class="target-box" style="border-color:#6b5222;">
+      <div style="font-size:0.86rem; font-weight:700; color:var(--acc); margin-bottom:6px;">Proponi Tangente / Contratto</div>
+      <div class="bribe-grid">
+        <select id="bribeTargetSel"></select>
+        <select id="bribeTypeSel">
+          <option value="avvocato_cover">Compra Avvocato (Copertura)</option>
+          <option value="spia_intel">Compra Spia (Spionaggio)</option>
+          <option value="sbirro_agent">Compra Agente Corrotto</option>
+        </select>
+        <select id="bribeAmountSel">
+          <option value="10">10$</option>
+          <option value="20" selected>20$</option>
+          <option value="30">30$</option>
+        </select>
+        <select id="bribeTurnsSel">
+          <option value="1">Durata: 1 turno</option>
+          <option value="2" selected>Durata: 2 turni</option>
+        </select>
+        <button class="pri" id="sendBribeBtn" style="grid-column:span 2;">Invia Offerta di Tangente</button>
+      </div>
+    </div>
+
     <p id="pFeedback" style="color:var(--mut); margin:0; font-size:0.88rem;"></p>
   </div>
 
@@ -203,9 +257,11 @@
       <strong style="color:var(--acc);">Evento Turno:</strong> <span id="tvEvent"></span>
     </div>
 
+    <!-- BANNER CONTRATTI / TANGENTI ATTIVE -->
+    <div class="contracts-banner" id="tvContracts"></div>
+
     <!-- PLANCIA 3 COLONNE -->
     <div class="tv-board-layout">
-      <!-- Sinistra: Radar Retata -->
       <div class="panel">
         <h3>Radar Retata</h3>
         <div class="row" style="font-size:0.84rem;">
@@ -219,7 +275,6 @@
         <div id="radarList"></div>
       </div>
 
-      <!-- Centro: Mappa SVG a Quartieri -->
       <div class="map-shell">
         <svg id="cityMap" viewBox="0 0 760 440" xmlns="http://www.w3.org/2000/svg" aria-label="Mappa di Città Criminale">
           <defs>
@@ -233,7 +288,6 @@
         </svg>
       </div>
 
-      <!-- Destra: Classifica & Feed -->
       <div class="panel" style="display:flex; flex-direction:column; gap:10px;">
         <div>
           <h3>Classifica</h3>
@@ -246,7 +300,6 @@
       </div>
     </div>
 
-    <!-- Dock Giocatori -->
     <div class="dock-grid" id="tvPlayers"></div>
   </div>
 </div>
@@ -303,6 +356,12 @@ const MISSIONS = [
   "Arriva a 6+ Influenza totale."
 ];
 
+const BRIBE_TYPES = {
+  avvocato_cover: { label: "Avvocato comprato", color: "#3b82f6" },
+  spia_intel: { label: "Spia comprata", color: "#06b6d4" },
+  sbirro_agent: { label: "Agente corrotto comprato", color: "#94a3b8" }
+};
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -334,6 +393,8 @@ function createInitialState() {
     event: EVENTS[0],
     players: {},
     districts: createInitialDistrictState(),
+    contracts: [],
+    pendingOffers: [],
     feed: [{ text: "Partita pronta. Inquadrate il QR per entrare.", color: "#e5a93c" }]
   };
 }
@@ -360,6 +421,8 @@ function loadTvState(roomCode) {
     if (!parsed || typeof parsed !== "object") return null;
     if (!parsed.districts) parsed.districts = createInitialDistrictState();
     if (!parsed.players) parsed.players = {};
+    if (!Array.isArray(parsed.contracts)) parsed.contracts = [];
+    if (!Array.isArray(parsed.pendingOffers)) parsed.pendingOffers = [];
     if (!Array.isArray(parsed.feed)) parsed.feed = [];
     return parsed;
   } catch {
@@ -386,6 +449,18 @@ function updateLobbyModeUI() {
 function populateDistrictSelect() {
   const sel = document.getElementById("targetDistrictSel");
   sel.innerHTML = DISTRICTS.map(d => `<option value="${d.id}">${d.name} (+${d.rent}$)</option>`).join("");
+}
+
+function populateBribeTargetSelect() {
+  const sel = document.getElementById("bribeTargetSel");
+  const prev = sel.value;
+  const players = Object.values(state.players || {}).filter(p => p.id !== myId);
+  if (!players.length) {
+    sel.innerHTML = `<option value="">Nessun altro boss connesso</option>`;
+    return;
+  }
+  sel.innerHTML = players.map(p => `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.roleName)})</option>`).join("");
+  if (players.some(p => p.id === prev)) sel.value = prev;
 }
 
 function getTakenRoleIds(excludePlayerId = null) {
@@ -479,6 +554,8 @@ function handleIncomingMessage(m) {
     state = m.state || createInitialState();
     if (!state.districts) state.districts = createInitialDistrictState();
     if (!state.players) state.players = {};
+    if (!Array.isArray(state.contracts)) state.contracts = [];
+    if (!Array.isArray(state.pendingOffers)) state.pendingOffers = [];
     if (!Array.isArray(state.feed)) state.feed = [];
     populateRoleSelect();
     mode === "tv" ? renderTV() : renderPlayer();
@@ -514,6 +591,88 @@ function handleIncomingMessage(m) {
     return;
   }
 
+  if (m.type === "bribe_offer" && mode === "tv") {
+    const sender = state.players?.[m.fromId];
+    const target = state.players?.[m.toId];
+    const meta = BRIBE_TYPES[m.bribeType] || BRIBE_TYPES.avvocato_cover;
+    const amount = Math.max(5, Math.min(200, Number(m.amount) || 20));
+    const turns = m.turns === 1 ? 1 : 2;
+    if (!sender || !target || sender.cash < amount) return;
+
+    state.pendingOffers.push({
+      id: "of_" + Math.random().toString(36).slice(2, 8),
+      fromId: sender.id,
+      fromName: sender.name,
+      toId: target.id,
+      toName: target.name,
+      bribeType: m.bribeType,
+      label: meta.label,
+      color: meta.color,
+      amount,
+      turns
+    });
+    saveTvState();
+    broadcast({ type: "state", state });
+    renderTV();
+    return;
+  }
+
+  if (m.type === "bribe_decision" && mode === "tv") {
+    const idx = (state.pendingOffers || []).findIndex(o => o.id === m.offerId && o.toId === m.byId);
+    if (idx === -1) return;
+    const offer = state.pendingOffers[idx];
+    state.pendingOffers.splice(idx, 1);
+
+    if (!m.accept) {
+      saveTvState();
+      broadcast({ type: "state", state });
+      renderTV();
+      return;
+    }
+
+    const sender = state.players?.[offer.fromId];
+    const target = state.players?.[offer.toId];
+    if (!sender || !target || sender.cash < offer.amount) {
+      saveTvState();
+      broadcast({ type: "state", state });
+      renderTV();
+      return;
+    }
+
+    sender.cash -= offer.amount;
+    target.cash += offer.amount;
+
+    const existing = state.contracts.find(c =>
+      c.fromId === sender.id && c.bribeType === offer.bribeType && c.remaining > 0
+    );
+    if (existing) {
+      existing.total = offer.turns;
+      existing.remaining = offer.turns;
+      existing.amount += offer.amount;
+    } else {
+      state.contracts.push({
+        id: "ct_" + Math.random().toString(36).slice(2, 7),
+        fromId: sender.id,
+        fromName: sender.name,
+        toId: target.id,
+        toName: target.name,
+        bribeType: offer.bribeType,
+        label: offer.label,
+        color: offer.color,
+        amount: offer.amount,
+        total: offer.turns,
+        remaining: offer.turns
+      });
+    }
+
+    const step = existing ? `${existing.total - existing.remaining + 1}/${existing.total}` : `1/${offer.turns}`;
+    pushFeed(`${offer.label.toUpperCase()} per ${offer.turns} turni (${step}) · ${sender.name} ha pagato ${offer.amount}$ a ${target.name}.`, offer.color);
+    saveTvState();
+    broadcast({ type: "state", state });
+    renderTV();
+    return;
+  }
+
   if (m.type === "act" && mode === "tv") {
     if (!state.districts) state.districts = createInitialDistrictState();
     const p = state.players?.[m.id];
@@ -524,7 +683,6 @@ function handleIncomingMessage(m) {
     const roleLabel = p?.roleName ? ` (${p.roleName})` : "";
 
     if (p && !p.reactions) p.reactions = { rx_alibi: 1, rx_talpa: 1, rx_doppia: 1 };
-
     let effectSummary = "";
 
     if (m.code === "vote" && ds) {
@@ -535,42 +693,29 @@ function handleIncomingMessage(m) {
       p.inf += 1;
       effectSummary = `presidiato (+1 Inf)`;
     } else if (m.code === "rx_alibi" && p && ds) {
-      if ((p.reactions.rx_alibi ?? 0) <= 0) {
-        effectSummary = `ALIBI esaurito`;
-      } else {
+      if ((p.reactions.rx_alibi ?? 0) <= 0) effectSummary = `ALIBI esaurito`;
+      else {
         p.reactions.rx_alibi -= 1;
         ds.heat = Math.max(0, (ds.heat || 0) - 1);
-        if (p.debt > 0) {
-          p.debt -= 1;
-          effectSummary = `ALIBI: Calore -1, -1 Debito`;
-        } else {
-          p.cash += 10;
-          effectSummary = `ALIBI: Calore -1, +10$`;
-        }
+        if (p.debt > 0) { p.debt -= 1; effectSummary = `ALIBI: Calore -1, -1 Debito`; }
+        else { p.cash += 10; effectSummary = `ALIBI: Calore -1, +10$`; }
       }
     } else if (m.code === "rx_talpa" && p && ds) {
-      if ((p.reactions.rx_talpa ?? 0) <= 0) {
-        effectSummary = `TALPA esaurita`;
-      } else {
+      if ((p.reactions.rx_talpa ?? 0) <= 0) effectSummary = `TALPA esaurita`;
+      else {
         p.reactions.rx_talpa -= 1;
         ds.heat = Math.min(3, (ds.heat || 0) + 1);
         const owner = ds.ownerId ? state.players?.[ds.ownerId] : null;
         if (owner && owner.id !== p.id) {
-          const isProtected = owner.roleId === "avvocato" || owner.roleId === "notaio";
-          if (!isProtected) {
-            owner.debt += 1;
-            effectSummary = `TALPA: Calore ${ds.heat}/3, ${owner.name} +1 Debito`;
-          } else {
-            effectSummary = `TALPA: Calore ${ds.heat}/3 (${owner.name} protetto)`;
-          }
-        } else {
-          effectSummary = `TALPA: Calore ${ds.heat}/3`;
-        }
+          const coveredByContract = state.contracts.some(c => c.fromId === owner.id && c.bribeType === "avvocato_cover" && c.remaining > 0);
+          const isProtected = owner.roleId === "avvocato" || owner.roleId === "notaio" || coveredByContract;
+          if (!isProtected) { owner.debt += 1; effectSummary = `TALPA: Calore ${ds.heat}/3, ${owner.name} +1 Debito`; }
+          else { effectSummary = `TALPA: Calore ${ds.heat}/3 (${owner.name} coperto)`; }
+        } else { effectSummary = `TALPA: Calore ${ds.heat}/3`; }
       }
     } else if (m.code === "rx_doppia" && p && ds) {
-      if ((p.reactions.rx_doppia ?? 0) <= 0) {
-        effectSummary = `DOPPIA CROCE esaurita`;
-      } else {
+      if ((p.reactions.rx_doppia ?? 0) <= 0) effectSummary = `DOPPIA CROCE esaurita`;
+      else {
         p.reactions.rx_doppia -= 1;
         ds.heat = Math.min(3, (ds.heat || 0) + 1);
         const prevOwner = ds.ownerId ? state.players?.[ds.ownerId] : null;
@@ -579,10 +724,7 @@ function handleIncomingMessage(m) {
           prevOwner.inf = Math.max(0, prevOwner.inf - 1);
           p.inf += 1;
           effectSummary = `DOPPIA CROCE: rubato a ${prevOwner.name} (+Calore)`;
-        } else {
-          p.inf += 1;
-          effectSummary = `DOPPIA CROCE: preso +1 Inf (+Calore)`;
-        }
+        } else { p.inf += 1; effectSummary = `DOPPIA CROCE: preso +1 Inf (+Calore)`; }
       }
     }
 
@@ -688,11 +830,32 @@ window.onMapDistrictClick = (districtId) => {
   pulseDistrict(districtId, "#f59e0b");
 };
 
+function renderContractsBanner() {
+  const wrap = document.getElementById("tvContracts");
+  const active = (state.contracts || []).filter(c => c.remaining > 0);
+  if (!active.length) {
+    wrap.innerHTML = "";
+    return;
+  }
+  wrap.innerHTML = active.map(c => {
+    const step = c.total - c.remaining + 1;
+    return `
+      <div class="contract-chip" style="border-color:${c.color};">
+        <span class="role-dot" style="background:${c.color};"></span>
+        <span>${escapeHtml(c.label)} per ${c.total} turni</span>
+        <span style="color:#d8e0ef; font-weight:600;">(${escapeHtml(c.fromName)} → ${escapeHtml(c.toName)})</span>
+        <span class="contract-timer">${step}/${c.total}</span>
+      </div>
+    `;
+  }).join("");
+}
+
 function renderTV() {
   document.getElementById("tvRoom").textContent = room;
   document.getElementById("tvTurn").textContent = `Turno ${state.turn} / 8`;
   document.getElementById("tvEvent").textContent = state.event;
   renderQR(room);
+  renderContractsBanner();
   renderMap();
 
   let totalHeat = 0;
@@ -732,7 +895,33 @@ function renderTV() {
   }).join("");
 }
 
+function renderInbox() {
+  const offers = (state.pendingOffers || []).filter(o => o.toId === myId);
+  document.getElementById("inboxCount").textContent = String(offers.length);
+  const list = document.getElementById("inboxList");
+  if (!offers.length) {
+    list.innerHTML = `<div style="font-size:0.84rem; color:var(--mut); margin-top:6px;">Nessuna offerta in attesa.</div>`;
+    return;
+  }
+  list.innerHTML = offers.map(o => `
+    <div class="offer-card">
+      <div><strong>${escapeHtml(o.fromName)}</strong> ti offre <strong>${o.amount}$</strong> per <strong>${escapeHtml(o.label)}</strong> (${o.turns} turni).</div>
+      <div class="row" style="justify-content:flex-start;">
+        <button class="ok" onclick="decideOffer('${escapeHtml(o.id)}', true)">Accetta</button>
+        <button class="dan" onclick="decideOffer('${escapeHtml(o.id)}', false)">Rifiuta</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+window.decideOffer = (offerId, accept) => {
+  broadcast({ type: "bribe_decision", offerId, byId: myId, accept });
+  document.getElementById("pFeedback").textContent = accept ? "Offerta accettata: contratto inviato alla TV." : "Offerta rifiutata.";
+};
+
 function renderPlayer() {
+  populateBribeTargetSelect();
+  renderInbox();
   const me = state.players?.[myId];
   if (!me) return;
   const color = me.color || "#e5a93c";
@@ -797,6 +986,24 @@ document.getElementById("resyncBtn").onclick = () => {
   document.getElementById("pFeedback").textContent = "Richiesta di sincronizzazione inviata...";
 };
 
+document.getElementById("sendBribeBtn").onclick = () => {
+  const me = state.players?.[myId];
+  const amount = Number(document.getElementById("bribeAmountSel").value) || 20;
+  const toId = document.getElementById("bribeTargetSel").value;
+  if (!toId) {
+    document.getElementById("pFeedback").textContent = "Seleziona un destinatario.";
+    return;
+  }
+  if (me && me.cash < amount) {
+    document.getElementById("pFeedback").textContent = "Cassa insufficiente per questa offerta.";
+    return;
+  }
+  const bribeType = document.getElementById("bribeTypeSel").value;
+  const turns = Number(document.getElementById("bribeTurnsSel").value) || 2;
+  broadcast({ type: "bribe_offer", fromId: myId, toId, bribeType, amount, turns });
+  document.getElementById("pFeedback").textContent = `Offerta di ${amount}$ inviata: in attesa di risposta.`;
+};
+
 window.sendAct = (code) => {
   const labels = {
     vote: "ha votato Retata",
@@ -831,6 +1038,16 @@ document.getElementById("nextTurnBtn").onclick = () => {
     state.event = EVENTS[(state.turn - 1) % EVENTS.length];
     pushFeed(`Inizia il Turno ${state.turn}: ${state.event}`, "#e5a93c");
   }
+  const expired = [];
+  state.contracts = (state.contracts || []).filter(c => {
+    c.remaining -= 1;
+    if (c.remaining <= 0) {
+      expired.push(c.label);
+      return false;
+    }
+    return true;
+  });
+  expired.forEach(lbl => pushFeed(`Contratto scaduto: ${lbl}.`, "#94a3b8"));
   saveTvState();
   broadcast({ type: "state", state });
   renderTV();
@@ -854,9 +1071,11 @@ document.getElementById("raidBtn").onclick = () => {
   if (!ds) return;
   if (ds.ownerId && state.players?.[ds.ownerId]) {
     const victim = state.players[ds.ownerId];
-    const dmg = victim.roleId === "avvocato" ? 0 : 1;
+    const coveredByContract = (state.contracts || []).some(c => c.fromId === victim.id && c.bribeType === "avvocato_cover" && c.remaining > 0);
+    const dmg = (victim.roleId === "avvocato" || coveredByContract) ? 0 : 1;
     victim.debt += dmg;
-    pushFeed(`RETATA a ${hottest.name}! ${victim.name} subisce +${dmg} Debito.`, "#ef4444");
+    const note = coveredByContract ? " (coperto da Avvocato comprato)" : "";
+    pushFeed(`RETATA a ${hottest.name}! ${victim.name} subisce +${dmg} Debito${note}.`, "#ef4444");
   } else {
     pushFeed(`RETATA a ${hottest.name}! Nessun boss scoperto.`, "#ef4444");
   }

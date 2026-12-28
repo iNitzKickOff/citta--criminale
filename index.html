@@ -3,40 +3,114 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Città Criminale — TV & Telefoni (Realtime)</title>
+  <title>Città Criminale — Tabellone TV & Telefoni</title>
   <style>
-    :root { --bg:#0e1015; --card:#171b24; --card2:#202634; --txt:#f2f5fa; --mut:#9aa5b8; --acc:#e5a93c; --bad:#e05252; --ok:#33a86b; }
+    :root {
+      --bg:#0b0d12; --card:#141821; --card2:#1c2230; --line:#2a3346;
+      --txt:#f2f5fa; --mut:#94a1b8; --acc:#e5a93c; --bad:#e05252; --ok:#22c55e;
+      --warn:#f59e0b;
+    }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); padding:14px; }
-    .wrap { max-width:1120px; margin:0 auto; display:grid; gap:14px; }
-    .card { background:var(--card); border:1px solid #2d3546; border-radius:14px; padding:14px; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); padding:12px; }
+    .wrap { max-width:1380px; margin:0 auto; display:grid; gap:12px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; }
     .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
-    input, select, button { background:var(--card2); color:var(--txt); border:1px solid #394359; border-radius:10px; padding:9px 12px; font-size:0.95rem; }
-    button { cursor:pointer; font-weight:700; }
+    input, select, button {
+      background:var(--card2); color:var(--txt); border:1px solid #394359;
+      border-radius:10px; padding:8px 11px; font-size:0.93rem;
+    }
+    button { cursor:pointer; font-weight:700; transition:transform .08s ease, border-color .15s ease; }
+    button:active { transform:scale(0.98); }
     button.pri { background:var(--acc); color:#111; border-color:var(--acc); }
     button.dan { background:#3a1d22; color:#ffb4b4; border-color:#7d333d; }
     button:disabled { opacity:0.45; cursor:not-allowed; }
-    .big-nums { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:10px 0; }
-    .box { background:var(--card2); border-radius:12px; padding:12px; text-align:center; }
-    .box b { font-size:1.6rem; display:block; }
-    .box small { color:var(--mut); }
-    .tv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:10px; }
-    .p-tile { background:var(--card2); border-left:6px solid var(--acc); border-radius:10px; padding:10px; }
-    .role-pill { display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:700; padding:3px 9px; border-radius:999px; background:#10141c; border:1px solid #343d52; }
+    .hide { display:none !important; }
+    .tabnum { font-variant-numeric: tabular-nums; }
+
+    /* Badge & Pillole */
+    .role-pill {
+      display:inline-flex; align-items:center; gap:6px; font-size:0.78rem; font-weight:700;
+      padding:3px 9px; border-radius:999px; background:#0e121a; border:1px solid #343d52;
+    }
     .role-dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
-    .tag { font-size:0.78rem; padding:3px 8px; border-radius:999px; background:#10141c; border:1px solid #343d52; color:var(--mut); }
-    .tag.ok { color:#8ef0b8; border-color:#2d6a4f; }
-    .tag.warn { color:#ffd38a; border-color:#7a5a22; }
-    .qr-box { display:flex; flex-wrap:wrap; gap:14px; align-items:center; background:var(--card2); border-radius:12px; padding:12px; margin-bottom:12px; }
+    .tag {
+      font-size:0.78rem; padding:3px 9px; border-radius:999px;
+      background:#0e121a; border:1px solid #343d52; color:var(--mut);
+    }
+    .tag.ok { color:#86efac; border-color:#166534; }
+    .tag.warn { color:#fde68a; border-color:#92400e; }
+    .tag.hot { color:#fca5a5; border-color:#991b1b; }
+
+    /* Vista Telefono */
+    .big-nums { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:10px 0; }
+    .box { background:var(--card2); border-radius:12px; padding:10px; text-align:center; border:1px solid #262f42; }
+    .box b { font-size:1.5rem; display:block; }
+    .box small { color:var(--mut); }
+    .role-perk { font-size:0.86rem; color:var(--mut); margin:6px 0 8px; }
+    .target-box { background:#101520; border:1px solid #2f3a52; border-radius:12px; padding:10px; margin-bottom:10px; }
+    .action-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+
+    /* Layout Tabellone TV 16:9 */
+    .tv-board-layout {
+      display:grid;
+      grid-template-columns: 240px 1fr 290px;
+      gap:12px;
+      align-items:stretch;
+    }
+    @media (max-width: 1120px) {
+      .tv-board-layout { grid-template-columns: 1fr; }
+    }
+    .panel { background:var(--card2); border:1px solid #273145; border-radius:12px; padding:12px; }
+    .panel h3 { margin:0 0 8px; font-size:0.95rem; letter-spacing:0.02em; color:#d8e0ef; text-transform:uppercase; }
+
+    /* Radar Retata */
+    .heat-track { height:12px; background:#0d1118; border-radius:999px; overflow:hidden; border:1px solid #303a50; margin:6px 0 8px; }
+    .heat-fill { height:100%; width:0%; background:linear-gradient(90deg, #22c55e, #f59e0b 55%, #ef4444); transition:width .3s ease; }
+    .radar-item {
+      display:flex; justify-content:space-between; align-items:center;
+      padding:6px 8px; border-radius:8px; background:#121722; border:1px solid #252e42; margin-bottom:6px; font-size:0.84rem;
+    }
+    .heat-pips { display:inline-flex; gap:3px; }
+    .pip { width:8px; height:8px; border-radius:50%; background:#2b3447; }
+    .pip.on { background:#ef4444; box-shadow:0 0 6px rgba(239,68,68,.75); }
+
+    /* Mappa SVG */
+    .map-shell {
+      position:relative; background:radial-gradient(circle at 50% 45%, #182032 0%, #0d1118 85%);
+      border:1px solid #2b354b; border-radius:14px; overflow:hidden; min-height:420px;
+      display:flex; align-items:center; justify-content:center;
+    }
+    #cityMap { width:100%; height:auto; max-height:470px; display:block; }
+    .district-node { cursor:pointer; }
+    .district-node .d-bg { transition: fill .2s ease, stroke .2s ease, stroke-width .2s ease; }
+    .district-node:hover .d-bg { filter: brightness(1.18); }
+    .pulse-ring {
+      fill:none; stroke-width:4; opacity:0; pointer-events:none;
+      transform-box: fill-box; transform-origin: center;
+    }
+    .district-node.pulsing .pulse-ring {
+      animation: ringPulse 1.1s ease-out 2;
+    }
+    @keyframes ringPulse {
+      0% { opacity:0.95; transform: scale(0.95); }
+      100% { opacity:0; transform: scale(1.22); }
+    }
+
+    /* Feed & Dock Giocatori */
+    .feed-list { max-height:250px; overflow-y:auto; display:grid; gap:5px; font-size:0.84rem; }
+    .feed-item { padding:5px 8px; border-left:3px solid #394359; background:#121722; border-radius:0 8px 8px 0; color:#c8d1e2; }
+    .dock-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(195px,1fr)); gap:8px; margin-top:10px; }
+    .p-tile { background:var(--card2); border:1px solid #283247; border-left:6px solid var(--acc); border-radius:10px; padding:9px; }
+
+    /* QR Box */
+    .qr-box { display:flex; flex-wrap:wrap; gap:14px; align-items:center; background:var(--card2); border:1px solid #2b354b; border-radius:12px; padding:12px; margin-bottom:10px; }
     #qrCanvasWrap { background:#fff; padding:8px; border-radius:10px; line-height:0; }
-    .join-url { font-size:0.85rem; color:var(--mut); word-break:break-all; margin-top:6px; }
-    .role-perk { font-size:0.86rem; color:var(--mut); margin:8px 0 12px; }
-    .feed-item { padding:4px 0 4px 10px; border-left:3px solid #394359; margin-bottom:4px; }
-    .hide { display:none; }
+    .join-url { font-size:0.83rem; color:var(--mut); word-break:break-all; margin-top:4px; }
   </style>
 </head>
 <body>
 <div class="wrap">
+  <!-- LOBBY -->
   <div class="card row" id="lobby">
     <div class="row" style="gap:8px;">
       <strong>CITTÀ CRIMINALE</strong>
@@ -55,6 +129,7 @@
     <span class="tag" id="syncStatus">In attesa di connessione...</span>
   </div>
 
+  <!-- VISTA TELEFONO -->
   <div class="card hide" id="playerView">
     <div class="row">
       <div class="row" style="gap:8px;">
@@ -64,44 +139,58 @@
       </div>
       <div class="row" style="gap:6px;">
         <button id="resyncBtn">Risincronizza</button>
-        <span class="tag" id="pTurn">Turno 1/8</span>
+        <span class="tag tabnum" id="pTurn">Turno 1/8</span>
       </div>
     </div>
     <div class="role-perk" id="pPerk"></div>
-    <div class="big-nums">
+    <div class="big-nums tabnum">
       <div class="box"><b id="pCash">50$</b><small>Cassa</small></div>
       <div class="box"><b id="pInf">1</b><small>Influenza</small></div>
       <div class="box"><b id="pDebt">0</b><small>Debiti (-2 PB)</small></div>
     </div>
-    <div class="card" style="background:var(--card2); margin-bottom:10px;">
+
+    <div class="card" style="background:var(--card2); margin-bottom:10px; padding:10px;">
       <div class="row"><strong>Missione Segreta</strong><button id="toggleMission">Mostra/Nascondi</button></div>
-      <div id="pMission" class="hide" style="margin-top:8px; color:var(--acc);"></div>
+      <div id="pMission" class="hide" style="margin-top:8px; color:var(--acc); font-size:0.9rem;"></div>
     </div>
-    <div class="row" style="justify-content:flex-start;">
-      <button class="pri" onclick="sendAct('vote')">Vota Retata</button>
-      <button onclick="sendAct('rx_alibi')">Reazione: Alibi</button>
-      <button onclick="sendAct('rx_talpa')">Reazione: Talpa</button>
-      <button onclick="sendAct('rx_doppia')">Reazione: Doppia Croce</button>
+
+    <div class="target-box">
+      <div class="row" style="margin-bottom:8px;">
+        <label for="targetDistrictSel" style="font-size:0.86rem; font-weight:700;">Quartiere Bersaglio:</label>
+        <select id="targetDistrictSel" style="flex:1; min-width:170px;"></select>
+      </div>
+      <div class="action-grid">
+        <button class="pri" onclick="sendAct('vote')">Vota Retata</button>
+        <button onclick="sendAct('claim')">Presidia Quartiere</button>
+        <button onclick="sendAct('rx_alibi')">Reazione: Alibi</button>
+        <button onclick="sendAct('rx_talpa')">Reazione: Talpa</button>
+        <button onclick="sendAct('rx_doppia')" style="grid-column:span 2;">Reazione: Doppia Croce</button>
+      </div>
     </div>
-    <p id="pFeedback" style="color:var(--mut); margin-bottom:0;"></p>
+    <p id="pFeedback" style="color:var(--mut); margin:0; font-size:0.88rem;"></p>
   </div>
 
+  <!-- VISTA TABELLONE TV -->
   <div class="card hide" id="tvView">
-    <div class="row">
-      <h2 style="margin:0;">Tabellone TV — Stanza <span id="tvRoom"></span></h2>
+    <div class="row" style="margin-bottom:10px;">
+      <div class="row" style="gap:10px;">
+        <h2 style="margin:0;">Tabellone TV — Stanza <span id="tvRoom"></span></h2>
+        <span class="tag tabnum" id="tvTurn">Turno 1 / 8</span>
+        <span class="tag warn" id="tvPhase">Fase: Azioni & Voti</span>
+      </div>
       <div class="row">
-        <span class="tag" id="tvTurn">Turno 1 / 8</span>
-        <button id="toggleQrBtn">QR Ingresso</button>
+        <button id="toggleQrBtn">QR</button>
         <button class="pri" id="nextTurnBtn">Avanza Turno</button>
         <button id="payoutTvBtn">Incassa Rendite</button>
-        <button class="dan" id="resetGameBtn">Reset Partita</button>
+        <button class="dan" id="raidBtn">Lancia Retata</button>
+        <button class="dan" id="resetGameBtn">Reset</button>
       </div>
     </div>
 
     <div class="qr-box" id="tvQrBox">
       <div id="qrCanvasWrap"></div>
       <div style="flex:1; min-width:220px;">
-        <strong>Inquadra con il telefono per entrare</strong>
+        <strong>Inquadra con il telefono per entrare nella stanza</strong>
         <div class="join-url" id="tvJoinUrl"></div>
         <div class="row" style="justify-content:flex-start; margin-top:8px;">
           <button id="copyLinkBtn">Copia link</button>
@@ -110,10 +199,57 @@
       </div>
     </div>
 
-    <p id="tvEvent" style="color:var(--acc);"></p>
-    <div class="tv-grid" id="tvPlayers"></div>
-    <h3 style="margin:14px 0 6px;">Azioni & Reazioni in diretta</h3>
-    <div id="tvFeed" style="font-size:0.9rem; color:var(--mut);"></div>
+    <div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:#1b1f2a; border-left:4px solid var(--acc); font-size:0.93rem;">
+      <strong style="color:var(--acc);">Evento Turno:</strong> <span id="tvEvent"></span>
+    </div>
+
+    <!-- PLANCIA 3 COLONNE -->
+    <div class="tv-board-layout">
+      <!-- Sinistra: Radar Retata -->
+      <div class="panel">
+        <h3>Radar Retata</h3>
+        <div class="row" style="font-size:0.84rem;">
+          <span>Calore Città</span>
+          <strong class="tabnum" id="cityHeatLabel">0 / 18</strong>
+        </div>
+        <div class="heat-track"><div class="heat-fill" id="cityHeatFill"></div></div>
+        <p style="font-size:0.78rem; color:var(--mut); margin:0 0 10px;">
+          Clicca un quartiere sulla mappa per aumentare il Calore (+1) o ispezionarlo.
+        </p>
+        <div id="radarList"></div>
+      </div>
+
+      <!-- Centro: Mappa SVG a Quartieri -->
+      <div class="map-shell">
+        <svg id="cityMap" viewBox="0 0 760 440" xmlns="http://www.w3.org/2000/svg" aria-label="Mappa di Città Criminale">
+          <defs>
+            <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse">
+              <path d="M 38 0 L 0 0 0 38" fill="none" stroke="#1e2738" stroke-width="1"/>
+            </pattern>
+          </defs>
+          <rect width="760" height="440" fill="url(#grid)" opacity="0.7"/>
+          <!-- Strade / Collegamenti tra quartieri -->
+          <g id="mapRoads" stroke="#33415a" stroke-width="5" stroke-linecap="round" opacity="0.75"></g>
+          <!-- Quartieri generati da JS -->
+          <g id="mapDistricts"></g>
+        </svg>
+      </div>
+
+      <!-- Destra: Classifica & Feed -->
+      <div class="panel" style="display:flex; flex-direction:column; gap:10px;">
+        <div>
+          <h3>Classifica</h3>
+          <div id="tvRank" style="display:grid; gap:5px; font-size:0.85rem;"></div>
+        </div>
+        <div style="flex:1;">
+          <h3>Azioni in diretta</h3>
+          <div id="tvFeed" class="feed-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dock Giocatori -->
+    <div class="dock-grid" id="tvPlayers"></div>
   </div>
 </div>
 
@@ -138,6 +274,30 @@ const ROLES = [
   { id: "padrino", name: "Padrino", color: "#9f1239", perk: "Comando del quartiere: spareggio e prestigio." }
 ];
 
+const DISTRICTS = [
+  { id: "porto", name: "Porto Franco", x: 135, y: 125, rent: 15 },
+  { id: "centro", name: "Centro Storico", x: 380, y: 95, rent: 20 },
+  { id: "finanza", name: "Distretto Finanziario", x: 620, y: 125, rent: 25 },
+  { id: "mercato", name: "Mercato Nero", x: 155, y: 315, rent: 15 },
+  { id: "giustizia", name: "Palazzo di Giustizia", x: 380, y: 335, rent: 10 },
+  { id: "cantieri", name: "Cantieri", x: 605, y: 315, rent: 15 }
+];
+
+const ROADS = [
+  ["porto", "centro"], ["centro", "finanza"],
+  ["porto", "mercato"], ["mercato", "giustizia"],
+  ["giustizia", "cantieri"], ["finanza", "cantieri"],
+  ["porto", "giustizia"], ["centro", "giustizia"], ["centro", "cantieri"]
+];
+
+const EVENTS = [
+  "Notte del Contrabbando (+15$ a chi ha proprietà)",
+  "Controlli a Tappeto (+1 Calore nel quartiere più ricco)",
+  "Gala di Beneficenza (+1 Influenza a chi presidia il Centro)",
+  "Sciopero al Porto (rendite dimezzate a Porto Franco)",
+  "Soffiata Anonima (la Retata colpisce il quartiere più caldo)"
+];
+
 const MISSIONS = [
   "Controlla 2 proprietà dello stesso quartiere a fine turno 8.",
   "Chiudi con almeno 120$ e 0 Debiti d'Onore.",
@@ -145,8 +305,39 @@ const MISSIONS = [
   "Arriva a 6+ Influenza totale."
 ];
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function getRoleById(id) {
   return ROLES.find(r => r.id === id) || ROLES[0];
+}
+
+function getDistrictById(id) {
+  return DISTRICTS.find(d => d.id === id) || DISTRICTS[0];
+}
+
+function createInitialDistrictState() {
+  const obj = {};
+  DISTRICTS.forEach(d => {
+    obj[d.id] = { id: d.id, ownerId: null, heat: 0, lastColor: null };
+  });
+  return obj;
+}
+
+function createInitialState() {
+  return {
+    turn: 1,
+    event: EVENTS[0],
+    players: {},
+    districts: createInitialDistrictState(),
+    feed: [{ text: "Partita pronta. Inquadrate il QR per entrare.", color: "#e5a93c" }]
+  };
 }
 
 let bc = null;
@@ -155,9 +346,27 @@ let useSupabase = false;
 let myId = null;
 let room = "CRIM-10";
 let mode = "player";
-let state = { turn: 1, event: "Notte del Contrabbando (+15$ a chi ha proprietà)", players: {}, feed: [] };
+let state = createInitialState();
+let pulseTimers = {};
 
-(function applyQueryParams() {
+function saveTvState() {
+  if (mode !== "tv") return;
+  try { localStorage.setItem("cc_state_" + room, JSON.stringify(state)); } catch {}
+}
+
+function loadTvState(roomCode) {
+  try {
+    const raw = localStorage.getItem("cc_state_" + roomCode);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed.districts) parsed.districts = createInitialDistrictState();
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+(function init() {
   const params = new URLSearchParams(window.location.search);
   const qRoom = params.get("room");
   const qMode = params.get("mode");
@@ -165,11 +374,17 @@ let state = { turn: 1, event: "Notte del Contrabbando (+15$ a chi ha proprietà)
   if (qMode === "tv" || qMode === "player") document.getElementById("modeSel").value = qMode;
   updateLobbyModeUI();
   populateRoleSelect();
+  populateDistrictSelect();
 })();
 
 function updateLobbyModeUI() {
   const m = document.getElementById("modeSel").value;
   document.getElementById("playerRoleControls").classList.toggle("hide", m !== "player");
+}
+
+function populateDistrictSelect() {
+  const sel = document.getElementById("targetDistrictSel");
+  sel.innerHTML = DISTRICTS.map(d => `<option value="${d.id}">${d.name} (+${d.rent}$)</option>`).join("");
 }
 
 function getTakenRoleIds(excludePlayerId = null) {
@@ -184,15 +399,12 @@ function populateRoleSelect(preferredId = null) {
   const sel = document.getElementById("roleSel");
   const taken = getTakenRoleIds(myId);
   const current = preferredId || sel.value;
-
   sel.innerHTML = ROLES.map(r => {
     const isTaken = taken.has(r.id);
     return `<option value="${r.id}" ${isTaken ? "disabled" : ""}>${r.name}${isTaken ? " (occupato)" : ""}</option>`;
   }).join("");
-
-  if (current && !taken.has(current)) {
-    sel.value = current;
-  } else {
+  if (current && !taken.has(current)) sel.value = current;
+  else {
     const free = ROLES.find(r => !taken.has(r.id));
     if (free) sel.value = free.id;
   }
@@ -207,14 +419,11 @@ function renderQR(roomCode) {
   const url = getPlayerJoinUrl(roomCode);
   document.getElementById("tvJoinUrl").textContent = url;
   const wrap = document.getElementById("qrCanvasWrap");
+  if (wrap.dataset.room === roomCode && wrap.childElementCount > 0) return;
+  wrap.dataset.room = roomCode;
   wrap.innerHTML = "";
   if (window.QRCode) {
-    new QRCode(wrap, {
-      text: url,
-      width: 156,
-      height: 156,
-      correctLevel: QRCode.CorrectLevel.M
-    });
+    new QRCode(wrap, { text: url, width: 140, height: 140, correctLevel: QRCode.CorrectLevel.M });
   } else {
     wrap.textContent = "QR non disponibile";
   }
@@ -239,14 +448,26 @@ function pickRoleForPlayer(playerId, requestedRoleId) {
   if (existing && existing.roleId && !taken.has(existing.roleId) && (!requestedRoleId || requestedRoleId === existing.roleId)) {
     return getRoleById(existing.roleId);
   }
-  if (requestedRoleId && !taken.has(requestedRoleId)) {
-    return getRoleById(requestedRoleId);
-  }
+  if (requestedRoleId && !taken.has(requestedRoleId)) return getRoleById(requestedRoleId);
   return ROLES.find(r => !taken.has(r.id)) || getRoleById(requestedRoleId);
 }
 
 function pushFeed(text, color = "#e5a93c") {
   state.feed.push({ text, color });
+  if (state.feed.length > 40) state.feed.shift();
+}
+
+function pulseDistrict(districtId, color = "#e5a93c") {
+  const ds = state.districts[districtId];
+  if (ds) ds.lastColor = color;
+  renderMap();
+  const node = document.querySelector(`[data-district="${districtId}"]`);
+  if (!node) return;
+  node.classList.remove("pulsing");
+  void node.getBBox();
+  node.classList.add("pulsing");
+  clearTimeout(pulseTimers[districtId]);
+  pulseTimers[districtId] = setTimeout(() => node.classList.remove("pulsing"), 2300);
 }
 
 function handleIncomingMessage(m) {
@@ -254,6 +475,7 @@ function handleIncomingMessage(m) {
 
   if (m.type === "state") {
     state = m.state;
+    if (!state.districts) state.districts = createInitialDistrictState();
     populateRoleSelect();
     mode === "tv" ? renderTV() : renderPlayer();
     return;
@@ -267,11 +489,9 @@ function handleIncomingMessage(m) {
   if (m.type === "join" && mode === "tv") {
     const chosen = pickRoleForPlayer(m.id, m.roleId);
     const prev = state.players[m.id];
-    const roleChanged = !prev || prev.roleId !== chosen.id;
-
     state.players[m.id] = {
       id: m.id,
-      name: m.name || prev?.name || "Boss",
+      name: (m.name || prev?.name || "Boss").slice(0, 20),
       roleId: chosen.id,
       roleName: chosen.name,
       color: chosen.color,
@@ -281,13 +501,9 @@ function handleIncomingMessage(m) {
       debt: prev?.debt ?? 0,
       mission: prev?.mission || MISSIONS[Object.keys(state.players).length % MISSIONS.length]
     };
-
-    if (!prev) {
-      pushFeed(`${state.players[m.id].name} è entrato come ${chosen.name}.`, chosen.color);
-    } else if (roleChanged) {
-      pushFeed(`${state.players[m.id].name} ora è ${chosen.name}.`, chosen.color);
-    }
-
+    if (!prev) pushFeed(`${state.players[m.id].name} entra come ${chosen.name}.`, chosen.color);
+    else if (prev.roleId !== chosen.id) pushFeed(`${state.players[m.id].name} ora è ${chosen.name}.`, chosen.color);
+    saveTvState();
     broadcast({ type: "state", state });
     renderTV();
     return;
@@ -296,21 +512,30 @@ function handleIncomingMessage(m) {
   if (m.type === "act" && mode === "tv") {
     const p = state.players[m.id];
     const color = p?.color || "#e5a93c";
+    const dId = m.districtId || "centro";
+    const dMeta = getDistrictById(dId);
+    const ds = state.districts[dId];
+
+    if (m.code === "vote" && ds) {
+      ds.heat = Math.min(3, (ds.heat || 0) + 1);
+    } else if (m.code === "claim" && ds && p) {
+      ds.ownerId = p.id;
+      p.inf += 1;
+    }
+
     const roleLabel = p?.roleName ? ` (${p.roleName})` : "";
-    pushFeed(`${m.name}${roleLabel}: ${m.label}`, color);
+    pushFeed(`${m.name}${roleLabel}: ${m.label} → ${dMeta.name}`, color);
+    saveTvState();
     broadcast({ type: "state", state });
     renderTV();
+    pulseDistrict(dId, color);
   }
 }
 
 function broadcast(msg) {
   bc?.postMessage(msg);
   if (useSupabase && sbChannel) {
-    sbChannel.send({
-      type: "broadcast",
-      event: "cc_msg",
-      payload: msg
-    });
+    sbChannel.send({ type: "broadcast", event: "cc_msg", payload: msg });
   }
 }
 
@@ -329,7 +554,7 @@ function connectRoom(roomCode) {
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           useSupabase = true;
-          setStatus(`Supabase Realtime attivo · Stanza ${roomCode}`, "ok");
+          setStatus(`Realtime attivo · ${roomCode}`, "ok");
           if (mode === "player") {
             const name = (document.getElementById("nameInput").value || "Boss").trim();
             const roleId = document.getElementById("roleSel").value;
@@ -342,31 +567,98 @@ function connectRoom(roomCode) {
       });
   } else {
     useSupabase = false;
-    setStatus("Fallback locale (stesso browser) · inserisci chiavi Supabase per 10 telefoni", "warn");
+    setStatus("Locale (stesso browser)", "warn");
   }
 }
+
+function renderMap() {
+  const roadsG = document.getElementById("mapRoads");
+  roadsG.innerHTML = ROADS.map(([a, b]) => {
+    const da = getDistrictById(a);
+    const db = getDistrictById(b);
+    return `<line x1="${da.x}" y1="${da.y}" x2="${db.x}" y2="${db.y}" />`;
+  }).join("");
+
+  const distG = document.getElementById("mapDistricts");
+  distG.innerHTML = DISTRICTS.map(d => {
+    const ds = state.districts[d.id] || { ownerId: null, heat: 0, lastColor: null };
+    const owner = ds.ownerId ? state.players[ds.ownerId] : null;
+    const stroke = owner ? owner.color : (ds.heat >= 3 ? "#ef4444" : "#3f4c66");
+    const pulseColor = ds.lastColor || stroke;
+    const ownerText = owner ? `${escapeHtml(owner.name)}` : "Libero";
+    const heatDots = [0, 1, 2].map(i =>
+      `<circle cx="${-20 + i * 20}" cy="34" r="5" fill="${i < ds.heat ? "#ef4444" : "#263044"}"/>`
+    ).join("");
+
+    return `
+      <g class="district-node" data-district="${d.id}" transform="translate(${d.x},${d.y})" onclick="onMapDistrictClick('${d.id}')">
+        <rect class="pulse-ring" x="-86" y="-48" width="172" height="96" rx="16" stroke="${pulseColor}" />
+        <rect class="d-bg" x="-82" y="-44" width="164" height="88" rx="14" fill="#171e2c" stroke="${stroke}" stroke-width="${owner ? 4 : 2}" />
+        <text x="0" y="-17" text-anchor="middle" fill="#f2f5fa" font-size="13.5" font-weight="700">${escapeHtml(d.name)}</text>
+        <text x="0" y="3" text-anchor="middle" fill="${owner ? owner.color : "#94a1b8"}" font-size="11.5" font-weight="700">${ownerText}</text>
+        <text x="0" y="19" text-anchor="middle" fill="#9aa5b8" font-size="10.5">Rendita +${d.rent}$ · Calore ${ds.heat}/3</text>
+        ${heatDots}
+      </g>
+    `;
+  }).join("");
+}
+
+window.onMapDistrictClick = (districtId) => {
+  if (mode !== "tv") return;
+  const ds = state.districts[districtId];
+  if (!ds) return;
+  ds.heat = ds.heat >= 3 ? 0 : ds.heat + 1;
+  const dMeta = getDistrictById(districtId);
+  pushFeed(`Calore ${dMeta.name} impostato a ${ds.heat}/3.`, "#f59e0b");
+  saveTvState();
+  broadcast({ type: "state", state });
+  renderTV();
+  pulseDistrict(districtId, "#f59e0b");
+};
 
 function renderTV() {
   document.getElementById("tvRoom").textContent = room;
   document.getElementById("tvTurn").textContent = `Turno ${state.turn} / 8`;
-  document.getElementById("tvEvent").textContent = "Evento: " + state.event;
+  document.getElementById("tvEvent").textContent = state.event;
   renderQR(room);
+  renderMap();
 
+  // Radar
+  let totalHeat = 0;
+  const maxHeat = DISTRICTS.length * 3;
+  document.getElementById("radarList").innerHTML = DISTRICTS.map(d => {
+    const heat = state.districts[d.id]?.heat || 0;
+    totalHeat += heat;
+    const pips = [0, 1, 2].map(i => `<span class="pip ${i < heat ? "on" : ""}"></span>`).join("");
+    return `<div class="radar-item"><span>${escapeHtml(d.name)}</span><span class="heat-pips">${pips}</span></div>`;
+  }).join("");
+  document.getElementById("cityHeatLabel").textContent = `${totalHeat} / ${maxHeat}`;
+  document.getElementById("cityHeatFill").style.width = `${Math.round((totalHeat / maxHeat) * 100)}%`;
+
+  // Giocatori & Classifica
   const list = Object.values(state.players);
+  const ranked = [...list].sort((a, b) => (b.cash + b.inf * 15 - b.debt * 20) - (a.cash + a.inf * 15 - a.debt * 20));
+  document.getElementById("tvRank").innerHTML = ranked.map((p, idx) => `
+    <div class="radar-item" style="border-left:4px solid ${p.color || "#e5a93c"}; margin-bottom:0;">
+      <span><strong>#${idx + 1}</strong> ${escapeHtml(p.name)}</span>
+      <span class="tabnum" style="color:var(--mut);">${p.cash}$ · ${p.inf} inf</span>
+    </div>
+  `).join("") || `<span class="tag">Nessun giocatore</span>`;
+
   document.getElementById("tvPlayers").innerHTML = list.map(p => `
     <div class="p-tile" style="border-left-color:${p.color || "#e5a93c"};">
       <div class="row" style="gap:6px; justify-content:flex-start;">
-        <strong>${p.name}</strong>
-        <span class="role-pill"><span class="role-dot" style="background:${p.color || "#e5a93c"};"></span>${p.roleName || "Boss"}</span>
+        <strong>${escapeHtml(p.name)}</strong>
+        <span class="role-pill"><span class="role-dot" style="background:${p.color || "#e5a93c"};"></span>${escapeHtml(p.roleName || "Boss")}</span>
       </div>
-      <small style="display:block; margin-top:6px; color:var(--mut);">Cassa: ${p.cash}$ · Inf: ${p.inf} · Debiti: ${p.debt}</small>
+      <small class="tabnum" style="display:block; margin-top:5px; color:var(--mut);">Cassa: ${p.cash}$ · Inf: ${p.inf} · Debiti: ${p.debt}</small>
     </div>
-  `).join("") || "<span class='tag'>In attesa dei 10 telefoni...</span>";
+  `).join("") || "<span class='tag'>In attesa dei telefoni...</span>";
 
-  document.getElementById("tvFeed").innerHTML = state.feed.slice(-10).reverse().map(item => {
+  document.getElementById("tvFeed").innerHTML = state.feed.slice(-12).reverse().map(item => {
     const text = typeof item === "string" ? item : item.text;
     const color = typeof item === "string" ? "#394359" : (item.color || "#394359");
-    return `<div class="feed-item" style="border-left-color:${color};">${text}</div>`;
+    return `<div class="feed-item" style="border-left-color:${color};">${escapeHtml(text)}</div>`;
   }).join("");
 }
 
@@ -393,8 +685,7 @@ document.getElementById("randomRoleBtn").onclick = () => {
   const taken = getTakenRoleIds(myId);
   const free = ROLES.filter(r => !taken.has(r.id));
   if (!free.length) return;
-  const pick = free[Math.floor(Math.random() * free.length)];
-  document.getElementById("roleSel").value = pick.id;
+  document.getElementById("roleSel").value = free[Math.floor(Math.random() * free.length)].id;
 };
 
 document.getElementById("enterBtn").onclick = () => {
@@ -413,6 +704,8 @@ document.getElementById("enterBtn").onclick = () => {
     broadcast({ type: "join", id: myId, name, roleId });
     broadcast({ type: "sync_request", id: myId });
   } else {
+    const saved = loadTvState(room);
+    if (saved) state = saved;
     connectRoom(room);
     renderTV();
   }
@@ -420,28 +713,30 @@ document.getElementById("enterBtn").onclick = () => {
 
 document.getElementById("resyncBtn").onclick = () => {
   broadcast({ type: "sync_request", id: myId });
-  document.getElementById("pFeedback").textContent = "Richiesta di sincronizzazione inviata alla TV...";
+  document.getElementById("pFeedback").textContent = "Richiesta di sincronizzazione inviata...";
 };
 
 window.sendAct = (code) => {
   const labels = {
-    vote: "ha votato sulla Retata",
-    rx_alibi: "ha giocato ALIBI",
-    rx_talpa: "ha giocato TALPA",
-    rx_doppia: "ha giocato DOPPIA CROCE"
+    vote: "ha votato Retata",
+    claim: "ha presidiato",
+    rx_alibi: "ALIBI",
+    rx_talpa: "TALPA",
+    rx_doppia: "DOPPIA CROCE"
   };
+  const districtId = document.getElementById("targetDistrictSel").value;
+  const districtName = getDistrictById(districtId).name;
   const name = state.players[myId]?.name || document.getElementById("nameInput").value || "Giocatore";
-  broadcast({ type: "act", id: myId, name, label: labels[code] || code });
-  document.getElementById("pFeedback").textContent = "Inviato al tabellone TV: " + labels[code];
+  broadcast({ type: "act", id: myId, name, code, districtId, label: labels[code] || code });
+  document.getElementById("pFeedback").textContent = `Inviato alla TV: ${labels[code]} su ${districtName}.`;
 };
 
 document.getElementById("toggleMission").onclick = () => document.getElementById("pMission").classList.toggle("hide");
 document.getElementById("toggleQrBtn").onclick = () => document.getElementById("tvQrBox").classList.toggle("hide");
 
 document.getElementById("copyLinkBtn").onclick = async () => {
-  const url = getPlayerJoinUrl(room);
   try {
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(getPlayerJoinUrl(room));
     document.getElementById("copyFeedback").textContent = "Link copiato";
   } catch {
     document.getElementById("copyFeedback").textContent = "Copia manuale";
@@ -449,28 +744,48 @@ document.getElementById("copyLinkBtn").onclick = async () => {
 };
 
 document.getElementById("nextTurnBtn").onclick = () => {
-  if (state.turn < 8) state.turn++;
+  if (state.turn < 8) {
+    state.turn++;
+    state.event = EVENTS[(state.turn - 1) % EVENTS.length];
+    pushFeed(`Inizia il Turno ${state.turn}: ${state.event}`, "#e5a93c");
+  }
+  saveTvState();
   broadcast({ type: "state", state });
   renderTV();
 };
 
 document.getElementById("payoutTvBtn").onclick = () => {
   Object.values(state.players).forEach(p => {
-    const bonus = p.roleId === "banchiere" ? 20 : 15;
-    p.cash += bonus;
+    const ownedRent = DISTRICTS.reduce((sum, d) => sum + (state.districts[d.id]?.ownerId === p.id ? d.rent : 0), 0);
+    const base = p.roleId === "banchiere" ? 20 : 15;
+    p.cash += base + ownedRent;
   });
-  pushFeed("Rendite incassate (+15$ · Banchiere +20$).", "#10b981");
+  pushFeed("Rendite incassate (base + quartieri controllati).", "#22c55e");
+  saveTvState();
   broadcast({ type: "state", state });
   renderTV();
 };
 
+document.getElementById("raidBtn").onclick = () => {
+  const hottest = [...DISTRICTS].sort((a, b) => (state.districts[b.id]?.heat || 0) - (state.districts[a.id]?.heat || 0))[0];
+  const ds = state.districts[hottest.id];
+  if (ds.ownerId && state.players[ds.ownerId]) {
+    const victim = state.players[ds.ownerId];
+    victim.debt += 1;
+    pushFeed(`RETATA a ${hottest.name}! ${victim.name} subisce +1 Debito.`, "#ef4444");
+  } else {
+    pushFeed(`RETATA a ${hottest.name}! Nessun boss scoperto.`, "#ef4444");
+  }
+  ds.heat = 0;
+  saveTvState();
+  broadcast({ type: "state", state });
+  renderTV();
+  pulseDistrict(hottest.id, "#ef4444");
+};
+
 document.getElementById("resetGameBtn").onclick = () => {
-  state = {
-    turn: 1,
-    event: "Notte del Contrabbando (+15$ a chi ha proprietà)",
-    players: {},
-    feed: [{ text: "Partita resettata. I ruoli sono di nuovo liberi.", color: "#e5a93c" }]
-  };
+  state = createInitialState();
+  localStorage.removeItem("cc_state_" + room);
   populateRoleSelect();
   broadcast({ type: "state", state });
   renderTV();
